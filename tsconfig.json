@@ -1,0 +1,17 @@
+{
+  "//": "We ship plain JS (matching the site's conventions) but use JSDoc + checkJs so editors and an optional `npm run typecheck` catch type errors without a build step.",
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true
+  },
+  "include": ["src/**/*.js", "bin/**/*.js", "test/**/*.js"]
+}

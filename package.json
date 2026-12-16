@@ -1,0 +1,36 @@
+{
+  "name": "birdnet-flock",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A friendly family website for one or more BirdNET-Pi stations: who visited the garden today, with pictures, sounds and plain words. Includes the collector, the site, an illustration generator and a BirdNET-Pi add-on.",
+  "bin": {
+    "birds": "bin/birds.js"
+  },
+  "scripts": {
+    "collect": "node bin/birds.js collect",
+    "sync": "node bin/birds.js sync",
+    "admin": "node bin/birds.js admin",
+    "site": "node bin/flock-dev.js",
+    "seed": "node bin/birds.js seed",
+    "test": "node --test",
+    "typecheck": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "openai": "^4.67.0",
+    "sharp": "^0.33.5"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "license": "MIT",
+  "keywords": [
+    "birdnet",
+    "birdnet-pi",
+    "birds",
+    "raspberry-pi"
+  ]
+}

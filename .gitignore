@@ -1,0 +1,9 @@
+node_modules/
+.env
+# Worker-private data: station list, database, prompt library, drafts, caches.
+data/
+# Local output when developing.
+.bird-feeds/
+.bird-assets/
+.DS_Store
+_to_delete*/

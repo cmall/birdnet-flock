@@ -1,0 +1,291 @@
+{# Animated bird layer. Absolutely fills its positioned parent (the home hero
+   scene band), so it scrolls with the page and is contained to the scene.
+   Off by default: nothing is fetched or drawn until the "put a bird on it"
+   toggle is switched on. No-ops if the scene manifest isn't present yet. #}
+<style>
+  [data-bird-bg] {
+    position: absolute;
+    inset: 0;
+    z-index: 2;             /* above the tree, below page text/nav */
+    overflow: visible;
+    pointer-events: none;
+    /* Hidden until the visitor opts in — visibility (not display) so the
+       layout never shifts and nothing inside is focusable while off. */
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.4s ease, visibility 0s linear 0.4s;
+  }
+  [data-bird-bg].is-on {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.4s ease;
+  }
+  .bird-bg-item {
+    position: absolute;
+    /* --anchor-y is set per bird from its feet baseline so feet align. */
+    transform: translate(-50%, var(--anchor-y, -100%));
+    will-change: transform, opacity;
+    pointer-events: auto;              /* each bird is a hover/click target */
+    cursor: pointer;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bird-bg-item:focus-visible { outline: 2px solid #2f6d7f; outline-offset: 3px; border-radius: 0.4rem; }
+  .bird-bg-item:focus-visible .bird-bg-name { opacity: 1; transform: translate(-50%, 0); }
+  .bird-bg-inner {
+    width: 100%;
+    line-height: 0;
+    filter: drop-shadow(0 0.6rem 0.9rem rgba(15, 22, 40, 0.10));
+    transition: filter 0.22s ease;
+  }
+  .bird-bg-flip {           /* static facing flip, isolated from the idle animation */
+    width: 100%;
+    line-height: 0;
+    transform-origin: center;
+  }
+  .bird-bg-inner img,
+  .bird-bg-inner svg {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  /* --- hover: lift the bird and reveal its name --- */
+  .bird-bg-item:hover {
+    transform: translate(-50%, calc(var(--anchor-y, -100%) - 4%)) scale(1.06);
+    z-index: 999 !important;
+  }
+  .bird-bg-item:hover .bird-bg-inner {
+    filter: drop-shadow(0 1.1rem 1.6rem rgba(15, 22, 40, 0.24));
+  }
+  .bird-bg-name {
+    position: absolute;
+    left: 50%;
+    bottom: 100%;
+    margin-bottom: 0.9rem;
+    padding: 0.5rem 0.95rem;
+    background: rgba(255, 255, 255, 0.97);
+    border: 1px solid rgba(9, 16, 31, 0.08);
+    border-radius: 1rem;
+    box-shadow: 0 0.9rem 2.2rem rgba(14, 22, 48, 0.16);
+    white-space: nowrap;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transform: translate(-50%, 0.5rem);
+    transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    backdrop-filter: blur(6px);
+  }
+  .bird-bg-name b {
+    display: block;
+    font-size: 1.45rem;
+    font-weight: 700;
+    color: #141c2b;
+    line-height: 1.2;
+  }
+  .bird-bg-name i {
+    display: block;
+    margin-top: 0.1rem;
+    font-size: 1.2rem;
+    font-style: italic;
+    color: #7a828f;
+    line-height: 1.2;
+  }
+  .bird-bg-name::after {
+    content: '';
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    margin-left: -0.5rem;
+    border: 0.5rem solid transparent;
+    border-top-color: rgba(255, 255, 255, 0.97);
+  }
+  .bird-bg-item:hover .bird-bg-name {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .bird-bg-debug {
+    position: absolute;
+    top: -1.6rem;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+    font-size: 1rem;
+    padding: 0.1rem 0.4rem;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    border-radius: 0.3rem;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .bird-bg-item { will-change: opacity; }
+  }
+
+  /* --- subtle controls: "put a bird on it" toggle + info button --- */
+  .bird-controls {
+    position: absolute;
+    top: 1rem;
+    right: 1.4rem;
+    z-index: 6;
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    pointer-events: auto;
+  }
+  .bird-toggle {
+    appearance: none;
+    -webkit-appearance: none;
+    padding: 0.2rem 0;
+    border: 0;
+    border-bottom: 1px solid transparent;
+    background: none;
+    font: inherit;
+    font-size: 1.3rem;
+    line-height: 1.2;
+    letter-spacing: 0.01em;
+    color: rgba(9, 16, 31, 0.62);
+    opacity: 0.42;
+    cursor: pointer;
+    transition: opacity 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+  }
+  .bird-toggle:hover,
+  .bird-toggle:focus-visible {
+    opacity: 1;
+    color: #33404f;
+    border-bottom-color: rgba(9, 16, 31, 0.22);
+  }
+  .bird-toggle[aria-pressed='true'] {
+    opacity: 0.8;
+    color: #2f6d7f;
+    border-bottom-color: rgba(47, 109, 127, 0.35);
+  }
+  .bird-toggle[aria-pressed='true']:hover,
+  .bird-toggle[aria-pressed='true']:focus-visible { opacity: 1; color: #2f6d7f; }
+  .bird-toggle.is-loading { opacity: 0.7; cursor: progress; }
+
+  .bird-info[hidden] { display: none; }
+  .bird-info {
+    flex: none;
+    width: 2.4rem;
+    height: 2.4rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid rgba(9, 16, 31, 0.18);
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.5);
+    color: rgba(9, 16, 31, 0.6);
+    font-family: Georgia, 'Times New Roman', serif;
+    font-style: italic;
+    font-weight: 700;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    opacity: 0.4;
+    pointer-events: auto;
+    transition: opacity 0.2s ease, background 0.2s ease, color 0.2s ease;
+  }
+  .bird-info:hover,
+  .bird-info:focus-visible { opacity: 1; background: #fff; color: #33404f; }
+
+  /* --- bird detail modal --- */
+  .bird-modal[hidden] { display: none; }
+  .bird-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 2rem;
+  }
+  .bird-modal-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 16, 31, 0.55);
+    backdrop-filter: blur(3px);
+    animation: birdModalFade 0.2s ease;
+  }
+  .bird-modal-card {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: 2.2rem;
+    width: 100%;
+    max-width: 78rem;
+    max-height: 88vh;
+    overflow: auto;
+    padding: 2.4rem;
+    background: #fff;
+    border-radius: 1.6rem;
+    box-shadow: 0 3rem 6rem rgba(14, 22, 48, 0.3);
+    animation: birdModalRise 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .bird-modal-media {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 24rem;
+    padding: 2rem;
+    background: linear-gradient(180deg, #f4f7f9, #eceff2);
+    border-radius: 1.2rem;
+  }
+  .bird-modal-media[hidden] { display: none; }
+  .bird-modal-media img,
+  .bird-modal-media svg {
+    max-width: 100%;
+    max-height: 42rem;
+    filter: drop-shadow(0 1.6rem 2.4rem rgba(15, 22, 40, 0.18));
+  }
+  .bird-modal-card--info { grid-template-columns: 1fr; max-width: 60rem; }
+  .bird-modal-body { display: flex; flex-direction: column; }
+  .bird-modal-card--info .bird-modal-media { min-height: auto; padding: 0; background: none; }
+  .bird-modal-card--info .bird-modal-media img {
+    width: 100%;
+    max-height: 26rem;
+    object-fit: cover;
+    border-radius: 1.2rem;
+    filter: none;
+  }
+  .bird-modal-card--info .bird-modal-text { margin-bottom: 0; }
+  .bird-modal-card--info .bird-modal-text p + p { margin-top: 1.2rem; }
+  .bird-modal-name { font-size: 2.8rem; line-height: 1.1; margin: 0 0 0.3rem; color: #141c2b; }
+  .bird-modal-sci { font-style: italic; color: #7a828f; margin: 0 0 1.4rem; font-size: 1.6rem; }
+  .bird-modal-text { font-size: 1.7rem; line-height: 1.6; color: #33404f; margin: 0 0 1.6rem; }
+  .bird-modal-link { font-weight: 700; color: #2f6d7f; text-decoration: none; }
+  .bird-modal-link:hover { text-decoration: underline; }
+  .bird-modal-cite { margin: auto 0 0; font-size: 1.2rem; color: #9aa2ad; }
+  .bird-modal-close {
+    position: absolute;
+    top: 1.2rem;
+    right: 1.4rem;
+    width: 3.4rem;
+    height: 3.4rem;
+    border: none;
+    border-radius: 50%;
+    background: rgba(9, 16, 31, 0.06);
+    color: #33404f;
+    font-size: 2.2rem;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .bird-modal-close:hover { background: rgba(9, 16, 31, 0.12); }
+  @keyframes birdModalFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes birdModalRise { from { opacity: 0; transform: translateY(1.5rem); } to { opacity: 1; transform: none; } }
+  @media (max-width: 760px) {
+    .bird-modal-card { grid-template-columns: 1fr; gap: 1.4rem; padding: 1.8rem; }
+    .bird-modal-media { min-height: 16rem; }
+    .bird-modal-name { font-size: 2.2rem; }
+  }
+</style>
+<div data-bird-bg aria-hidden="true"
+     data-ground="{{ birdGround if birdGround is defined else 82 }}"
+     data-tree-x-min="{{ birdTreeXMin if birdTreeXMin is defined else 33 }}"
+     data-tree-x-max="{{ birdTreeXMax if birdTreeXMax is defined else 67 }}"
+     data-tree-y-min="{{ birdTreeYMin if birdTreeYMin is defined else 14 }}"
+     data-tree-y-max="{{ birdTreeYMax if birdTreeYMax is defined else 52 }}"></div>
+<div class="bird-controls">
+  <button type="button" class="bird-toggle" data-bird-toggle aria-pressed="false"
+          data-label="put a bird on it">put a bird on it</button>
+  <button type="button" class="bird-info" data-bird-info hidden
+          aria-label="About these birds — how they appear">i</button>
+</div>
+<script defer src="/js/bird-background.js?v={{ global.now }}"></script>

@@ -1,0 +1,71 @@
+name: Deploy
+
+# Optional: deploys this project to your own server over SSH after the tests pass.
+# It does nothing until you configure it, so forks are unaffected.
+#
+# Repository secrets:    SSH_KEY       private key allowed to log in as each user below
+#                        DEPLOY_HOST   the server's address
+# Repository variables:  DEPLOY_TARGETS  one line per install, "user:folder[:webroot]":
+#                          user     the account on the server that runs the worker
+#                          folder   where the project lives, relative to that user's home
+#                          webroot  (optional) folder the family site's files are copied to
+#                        for example:
+#                          flock:birdnet-flock:htdocs/flock.example.org
+#                          site:birdnet-flock
+#
+# The server's own .env, data/ (station list, database) and node_modules are never
+# touched. The site's ?v= links are stamped with the commit so browsers fetch new files.
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ vars.DEPLOY_TARGETS != '' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Test
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
+
+      - name: Stamp the site files with this commit
+        run: sed -i -E "s/\?v=[0-9A-Za-z]+\"/?v=${GITHUB_SHA::8}\"/g" site/index.html
+
+      - name: Set up SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H ${{ secrets.DEPLOY_HOST }} >> ~/.ssh/known_hosts
+
+      - name: Copy, install and publish
+        env:
+          HOST: ${{ secrets.DEPLOY_HOST }}
+          TARGETS: ${{ vars.DEPLOY_TARGETS }}
+        run: |
+          set -euo pipefail
+          while IFS=: read -r user folder webroot; do
+            user="$(echo "$user" | tr -d '[:space:]')"
+            [ -n "$user" ] || continue
+            echo "::group::$user → ~/$folder"
+            ssh "$user@$HOST" "mkdir -p '$folder'"
+            rsync -az --delete \
+              --exclude 'node_modules/' --exclude 'data/' --exclude '.env' --exclude '.git/' \
+              --exclude '.bird-feeds/' --exclude '.bird-assets/' --exclude '.DS_Store' \
+              ./ "$user@$HOST:$folder/"
+            ssh "$user@$HOST" "set -e; cd '$folder'; npm install --omit=dev --no-audit --no-fund; ${webroot:+cp site/index.html site/flock.css site/flock.js ~/'$webroot'/;} node -e \"import('./src/collector/config.js').then(() => console.log('worker loads'))\""
+            echo "::endgroup::"
+          done <<< "$TARGETS"

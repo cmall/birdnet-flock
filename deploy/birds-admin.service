@@ -1,0 +1,29 @@
+# systemd unit for the bird admin site. Install as root:
+#   cp /home/site/birds/deploy/birds-admin.service /etc/systemd/system/
+#   systemctl daemon-reload && systemctl enable --now birds-admin
+# See ADMIN.md.
+[Unit]
+Description=example.org bird admin site
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=site
+Group=site
+WorkingDirectory=/home/site/birds
+# `which node` — CloudPanel servers normally have it here.
+ExecStart=/usr/bin/node bin/birds.js admin
+Restart=on-failure
+RestartSec=5
+Environment=NODE_ENV=production
+
+# Hardening: it only needs its own folder and the site's webroot.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=read-only
+ReadWritePaths=/home/site/birds /home/site/htdocs/example.org
+
+[Install]
+WantedBy=multi-user.target

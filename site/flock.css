@@ -1,0 +1,632 @@
+/* birdnet-flock — the family bird pages.
+   Built for older eyes and fingers: large type, big buttons, strong contrast,
+   plain words. Each house has its own colour (--house); the birds bring the rest. */
+
+:root {
+  /* colour */
+  --ink: #16233a;
+  --ink-soft: #46546b;
+  --line: #d6e2ec;
+  --paper: #ffffff;
+  --ground: #f3f7fa;
+  --sun: #ffc933;
+  --house: #b8336a;
+  --tile-apricot: #ffdca3;
+  --tile-leaf: #c5e9b4;
+  --tile-sky: #b5ddf6;
+  --tile-blossom: #f8c1d6;
+  --tile-lilac: #d9caf5;
+  --tile-butter: #fff0a6;
+  --tile-mint: #bdecd9;
+
+  /* type: a display face with some character, a body face made for legibility */
+  --font-display: "Bricolage Grotesque", "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --font-body: "Atkinson Hyperlegible Next", "Atkinson Hyperlegible", system-ui, sans-serif;
+  --t-small: 1.0625rem;
+  --t-body: 1.3125rem;
+  --t-lead: 1.5rem;
+  --t-h3: clamp(1.625rem, 1.3rem + 1.4vw, 2.125rem);
+  --t-h2: clamp(1.875rem, 1.5rem + 1.6vw, 2.5rem);
+  --t-h1: clamp(2.5rem, 1.5rem + 4.6vw, 4.25rem);
+
+  /* space and shape */
+  --s-1: 0.5rem;
+  --s-2: 0.75rem;
+  --s-3: 1rem;
+  --s-4: 1.5rem;
+  --s-5: 2rem;
+  --s-6: 3rem;
+  --s-7: 4.5rem;
+  --r-s: 0.75rem;
+  --r-m: 1.25rem;
+  --r-l: 2rem;
+  --r-pill: 999px;
+  --lift: 0 1px 0 rgba(22, 35, 58, 0.06), 0 10px 24px -14px rgba(22, 35, 58, 0.28);
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--t-body);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, p, figure { margin: 0; }
+h1, h2, h3 { font-family: var(--font-display); font-weight: 700; text-wrap: balance; }
+h1 { font-size: var(--t-h1); line-height: 1.02; letter-spacing: -0.025em; }
+h2 { font-size: var(--t-h2); line-height: 1.1; letter-spacing: -0.02em; }
+h3 { font-size: var(--t-h3); line-height: 1.1; letter-spacing: -0.015em; }
+p { text-wrap: pretty; }
+img { display: block; max-width: 100%; }
+a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
+:focus-visible { outline: 4px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+
+.loading { padding: var(--s-7) var(--s-4); text-align: center; font-family: var(--font-display); font-size: var(--t-h3); font-weight: 700; }
+/* Three hopping dots while the first page loads. */
+.loading::before {
+  content: ""; display: block; width: 1.1rem; height: 1.1rem; margin: 0 auto var(--s-4); border-radius: 50%;
+  background: #b8336a; box-shadow: -2.2rem 0 #2e7d4f, 2.2rem 0 #1f6fb2;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .loading::before { animation: hop 0.9s ease-in-out infinite alternate; }
+  @keyframes hop { to { transform: translateY(-0.9rem); } }
+}
+.trouble { padding-block: var(--s-7); display: grid; gap: var(--s-3); justify-items: start; }
+
+.foot { border-top: 2px solid var(--line); padding-block: var(--s-5) var(--s-6); color: var(--ink-soft); font-size: var(--t-small); }
+.foot p { max-width: 60ch; }
+.foot p + p { margin-top: var(--s-1); }
+.foot strong { color: var(--ink); }
+.wrap { width: min(100% - 2.5rem, 66rem); margin-inline: auto; }
+
+/* ---- which house ---------------------------------------------------------- */
+
+.houses { display: flex; flex-wrap: wrap; gap: var(--s-2); padding-block: var(--s-3); }
+.house-tab {
+  --c: var(--ink);
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 3.5rem; padding: 0.4rem 1.4rem;
+  border: 3px solid var(--c); border-radius: var(--r-pill);
+  background: var(--paper); color: var(--c);
+  font-family: var(--font-display); font-size: var(--t-body); font-weight: 700; text-decoration: none;
+}
+.house-tab[aria-current="page"] { background: var(--c); color: #fff; }
+/* On the sky the tabs are solid white pills, so they read on any sky colour. */
+.sky .houses { padding-block: var(--s-3) 0; }
+.sky .house-tab { border-color: transparent; box-shadow: 0 2px 0 rgba(22, 35, 58, 0.12); }
+.sky .house-tab[aria-current="page"] { border-color: #fff; }
+/* Phones: the houses share one row equally, like a switch. */
+@media (max-width: 39.99rem) {
+  .houses { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); }
+  .house-tab { padding-inline: 0.25rem; font-size: 1.125rem; min-height: 3.25rem; }
+}
+
+/* ---- the sky: today's birds on a branch -----------------------------------
+   The sky follows the clock at the house: dawn, day, dusk, night. */
+
+.sky {
+  contain: layout paint;
+  --sky-top: #9fd4f7; --sky-low: #dff2fd;
+  --hill-far: #a8dba0; --hill-near: #74c279;
+  --orb: #ffd84d; --orb-glow: rgba(255, 216, 77, 0.4); --orb-x: 82%; --orb-y: 14%;
+  --cloud: #ffffff; --on-sky: var(--ink); --on-sky-soft: #2f4466; --where: var(--house);
+  position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(var(--sky-top), var(--sky-low) 72%);
+  color: var(--on-sky);
+}
+.sky-dawn {
+  --sky-top: #a9cdf2; --sky-low: #ffd9bd;
+  --orb: #ffb347; --orb-glow: rgba(255, 179, 71, 0.5); --orb-x: 78%; --orb-y: 52%;
+  --cloud: #fff3ea;
+}
+.sky-dusk {
+  --sky-top: #7d8fd6; --sky-low: #ffc0a3;
+  --hill-far: #8fc49a; --hill-near: #5ba873;
+  --orb: #ff8a5c; --orb-glow: rgba(255, 138, 92, 0.5); --orb-x: 70%; --orb-y: 54%;
+  --cloud: #ffe3d6; --on-sky-soft: var(--ink);
+}
+.sky-night {
+  --sky-top: #0f1a33; --sky-low: #2c4273;
+  --hill-far: #25406a; --hill-near: #1b3156;
+  --orb: #fdf3c4; --orb-glow: rgba(253, 243, 196, 0.25); --orb-x: 80%; --orb-y: 16%;
+  --on-sky: #ffffff; --on-sky-soft: #cfdcf3;
+  --where: color-mix(in srgb, var(--house) 30%, #ffffff);
+}
+
+.scene { position: absolute; inset: 0; z-index: -1; }
+/* The page rises into the sky as a low, rounded bank. */
+.sky::after {
+  content: ""; position: absolute; left: -10%; right: -10%; bottom: -1px; height: 1.75rem;
+  background: var(--ground); border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+}
+.orb {
+  position: absolute; left: var(--orb-x); top: var(--orb-y);
+  width: clamp(4.5rem, 9vw, 7rem); aspect-ratio: 1; border-radius: 50%;
+  background: var(--orb); box-shadow: 0 0 0 1.25rem var(--orb-glow), 0 0 0 3rem color-mix(in srgb, var(--orb-glow) 40%, transparent);
+}
+.sky-night .orb { box-shadow: 0 0 2.5rem 0.25rem var(--orb-glow); width: clamp(3.75rem, 7vw, 5.5rem); }
+.sky-night .orb::after { /* a bite out of the moon */
+  content: ""; position: absolute; inset: -6% 22% 22% -6%; border-radius: 50%; background: var(--sky-top); opacity: 0.92;
+}
+.cloud { position: absolute; width: clamp(7rem, 16vw, 12rem); fill: var(--cloud); opacity: 0.9; }
+/* ---- weather, temperature and the real sun --------------------------------
+   The collector reads the weather at each house; these classes paint it.
+   wx-*   what the sky is doing     temp-*   how warm it is     has-sun   the sun's real place */
+
+.has-sun .orb { translate: -50% -50%; }
+.veil { position: absolute; inset: 0; background: var(--veil, transparent); }
+
+.wx-clear { --orb-glow: rgba(255, 216, 77, 0.5); }
+.wx-cloudy { --veil: rgba(206, 215, 225, 0.66); --cloud: #f1f4f7; --hill-far: #9dcf9c; --hill-near: #6cb877; }
+.wx-fog { --veil: rgba(226, 231, 236, 0.74); --cloud: #f4f6f8; --hill-far: #b4d6b6; --hill-near: #8cc496; }
+.wx-drizzle { --veil: rgba(172, 185, 200, 0.64); --cloud: #dbe2ea; --hill-far: #93c79a; --hill-near: #62ad70; }
+.wx-rain { --veil: rgba(132, 147, 167, 0.66); --cloud: #c6d0db; --hill-far: #88bd92; --hill-near: #589f69; }
+.wx-snow { --veil: rgba(208, 218, 230, 0.72); --cloud: #f6f8fb; --hill-far: #e6eef4; --hill-near: #ffffff; }
+.wx-thunder {
+  --veil: rgba(52, 62, 84, 0.78); --cloud: #7f8a9b; --hill-far: #5f9274; --hill-near: #437a58;
+  --on-sky: #ffffff; --on-sky-soft: #e6ecf5;
+}
+.wx-rain, .wx-drizzle, .wx-cloudy, .wx-fog, .wx-snow { --on-sky-soft: var(--ink); }
+/* Words stay crisp in front of falling rain and snow. */
+.wx-rain .day-title h1, .wx-thunder .day-title h1, .wx-snow .day-title h1, .wx-drizzle .day-title h1 { text-shadow: 0 0 0.5em var(--text-halo, rgba(200, 212, 226, 0.9)); }
+.wx-thunder, .sky-night { --text-halo: rgba(20, 28, 48, 0.9); }
+/* The sun is a pale disc behind thin cloud and gone behind thick cloud. */
+.wx-cloudy .orb, .wx-fog .orb, .wx-drizzle .orb { opacity: 0.55; box-shadow: 0 0 2rem 0.5rem var(--orb-glow); }
+.wx-rain .orb, .wx-snow .orb, .wx-thunder .orb { opacity: 0; }
+
+/* Night keeps its dark sky; weather only dims the stars and darkens the clouds. */
+.sky-night.wx-cloudy, .sky-night.wx-fog, .sky-night.wx-drizzle, .sky-night.wx-rain, .sky-night.wx-snow, .sky-night.wx-thunder {
+  --veil: rgba(24, 32, 54, 0.5); --cloud: #4a5b80; --hill-far: #25406a; --hill-near: #1b3156;
+  --on-sky: #ffffff; --on-sky-soft: #cfdcf3;
+}
+.sky-night.wx-snow { --cloud: #6f80a6; --hill-far: #8ea2c4; --hill-near: #c3d0e6; }
+.sky-night.wx-cloudy .orb, .sky-night.wx-fog .orb, .sky-night.wx-drizzle .orb { opacity: 0.5; }
+
+/* Temperature shows in the land: frosted when freezing, sun-dried when hot. */
+.sky:not(.sky-night):not(.wx-snow).temp-freezing { --hill-far: #d3e8dc; --hill-near: #aed6c0; }
+.sky:not(.sky-night):not(.wx-snow).temp-cold { --hill-far: #a2d3ab; --hill-near: #6fba82; }
+.sky:not(.sky-night).temp-hot { --hill-far: #d2dc8b; --hill-near: #b0c868; --orb-glow: rgba(255, 190, 70, 0.55); }
+.temp-hot .orb { scale: 1.18; }
+.sky-day.temp-hot:not(.wx-rain):not(.wx-thunder):not(.wx-cloudy) { --sky-top: #8fcdf5; --sky-low: #fff1cf; }
+
+.cloud-d { left: 34%; top: 20%; width: clamp(5rem, 11vw, 8rem); opacity: 0.75; }
+.cloud-bank { width: calc(clamp(9rem, 24vw, 19rem) * var(--size, 1)); opacity: 0.96; }
+
+/* Rain: short slanted strokes falling along their own slant. */
+.rain {
+  /* One tile larger than the sky, so the whole layer can slide instead of being repainted. */
+  position: absolute; inset: -240px -60px 0 0; will-change: transform;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='80'%3E%3Cg stroke='%23e3eefa' stroke-width='2.2' stroke-linecap='round' opacity='.5'%3E%3Cpath d='M41 8l-4 15M13 48l-4 15'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 60px 80px;
+}
+.rain-light { inset: -360px -90px 0 0; background-size: 90px 120px; opacity: 0.7; }
+/* Snow: two layers of flakes at different speeds. */
+.snow {
+  position: absolute; inset: -240px 0 0 -120px; will-change: transform;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cg fill='%23fff'%3E%3Ccircle cx='14' cy='18' r='4'/%3E%3Ccircle cx='72' cy='40' r='3'/%3E%3Ccircle cx='104' cy='92' r='4.5'/%3E%3Ccircle cx='40' cy='86' r='3.5'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 120px 120px;
+}
+.snow-far { inset: -210px -70px 0 0; background-size: 70px 70px; opacity: 0.6; }
+/* Fog: soft bands lying across the hills. */
+.fog {
+  position: absolute; inset: 30% -10% 0;
+  background: linear-gradient(transparent, rgba(255, 255, 255, 0.7) 24%, rgba(255, 255, 255, 0.15) 42%, rgba(255, 255, 255, 0.65) 60%, rgba(255, 255, 255, 0.15) 76%, rgba(255, 255, 255, 0.55) 92%);
+  z-index: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rain { animation: rainfall 0.75s linear infinite; }
+  .rain-light { animation-duration: 1.5s; }
+  @keyframes rainfall { to { transform: translate3d(-60px, 240px, 0); } }
+  .rain-light { animation-name: drizzlefall; }
+  @keyframes drizzlefall { to { transform: translate3d(-90px, 360px, 0); } }
+  .snow { animation: snowfall 9s linear infinite; }
+  .snow-far { animation: snowfall-far 16s linear infinite; }
+  @keyframes snowfall { to { transform: translate3d(120px, 240px, 0); } }
+  @keyframes snowfall-far { to { transform: translate3d(-70px, 210px, 0); } }
+  .cloud-bank { animation: drift 140s linear infinite alternate; animation-delay: calc(var(--i) * -20s); }
+}
+
+.weather-now {
+  display: inline-block; margin-top: var(--s-3); padding: 0.2rem 1rem; border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.92); color: var(--ink); font-weight: 700;
+}
+.house-weather { color: var(--ink-soft); margin-top: calc(var(--s-3) * -1 + var(--s-1)); margin-bottom: var(--s-3); }
+
+/* Clouds keep to the right, clear of the words. */
+.cloud-a { left: 58%; top: 7%; }
+.cloud-b { left: 66%; top: 36%; width: clamp(5rem, 11vw, 8rem); opacity: 0.7; }
+.cloud-c { left: 90%; top: 30%; width: clamp(5rem, 12vw, 9rem); opacity: 0.8; }
+@media (max-width: 39.99rem) { .cloud-b, .cloud-c { display: none; } .cloud-a { left: 64%; top: 4.75rem; opacity: 0.7; } .sky { --orb-y: 58%; } .sky-night, .sky-day { --orb-x: 88%; --orb-y: 53%; } .sky-day .cloud-a { left: 44%; } }
+.star { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: #fff; opacity: 0.85; }
+.star:nth-child(3n) { width: 3px; height: 3px; }
+.hills { position: absolute; left: 0; bottom: 0; width: 100%; height: min(46%, 13rem); }
+.hill-far { fill: var(--hill-far); }
+.hill-near { fill: var(--hill-near); }
+
+.day-title { padding-block: var(--s-5) var(--s-5); }
+.day-title .date { font-size: var(--t-lead); color: var(--on-sky-soft); margin-bottom: var(--s-1); }
+.day-title h1 { max-width: 14ch; line-height: 1.14; }
+.day-title h1 .where {
+  /* The house name sits on a white label so it reads on every sky. */
+  display: inline-block; padding: 0 0.22em 0.04em; margin-inline: -0.06em; border-radius: 0.28em;
+  background: #fff; color: var(--house); transform: rotate(-1.5deg);
+}
+
+.perch { --perch: 4.5rem; position: relative; padding-bottom: calc(var(--s-6) + 1.25rem); container-type: inline-size; }
+.perch-birds {
+  --gap: 0.5rem;
+  display: flex; align-items: flex-end; justify-content: flex-start;
+  gap: var(--gap);
+  padding-inline: var(--s-3); position: relative; z-index: 1;
+}
+.perch-bird { flex: 0 0 auto; display: block; }
+.perch-bird:nth-child(n+5) { display: none; }
+.perch-bird img {
+  width: auto;
+  height: calc(var(--perch) * var(--s));
+  margin-bottom: calc(var(--perch) * var(--s) * (var(--b) - 1));
+}
+.perch-bird.faces-left img { transform: scaleX(-1); }
+
+/* The branch reaches in from the left edge of the screen and tapers at the tip. */
+.branch {
+  position: relative; height: 0.95rem; margin-top: -0.2rem;
+  background: linear-gradient(#855430, #6a4020); border-radius: 0 var(--r-pill) var(--r-pill) 0;
+  box-shadow: 0 0.5rem 0.6rem -0.35rem rgba(22, 35, 58, 0.35);
+}
+.branch::before { content: ""; position: absolute; right: 100%; top: 0; width: 50vw; height: 100%; background: inherit; }
+.perch-more {
+  position: absolute; right: 0; bottom: 2.1rem;
+  padding: 0.1rem 0.9rem; border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.9); color: var(--ink); font-size: var(--t-small); font-weight: 700;
+}
+.wide-only { display: none; }
+@media (min-width: 40rem) { .phone-only { display: none; } .wide-only { display: inline; } }
+.leaf { position: absolute; width: 2.4rem; fill: #4da35a; }
+.leaf-a { left: 2%; bottom: 55%; transform: rotate(-38deg); transform-origin: left center; }
+.leaf-b { left: 58%; top: 55%; transform: rotate(32deg); transform-origin: left center; fill: #3f9150; }
+.leaf-c { right: -1.6rem; bottom: 20%; transform: rotate(-18deg); transform-origin: left center; }
+
+/* Birds are drawn at their real relative sizes (--s, from body length). --perch is the
+   height of a robin-sized bird: as large as looks good, but small enough that the
+   biggest bird in the row isn't towering and the whole row fits across the branch. */
+@supports (width: 1cqw) {
+  .perch-birds {
+    --perch: min(4.25rem, 7.5rem / var(--max4, 1), (100cqw - 2rem - (var(--n4, 4) - 1) * var(--gap)) / var(--sum4, 4));
+  }
+  @media (min-width: 40rem) {
+    .perch-birds {
+      --gap: 1.25rem;
+      --perch: min(6.25rem, 11rem / var(--max6, 1), (100cqw - 2rem - (var(--n6, 6) - 1) * var(--gap)) / var(--sum6, 6));
+    }
+  }
+}
+@media (min-width: 40rem) {
+  .perch { --perch: 6.75rem; }
+  .perch-bird:nth-child(n+5) { display: block; }
+  .perch-bird:nth-child(n+7) { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .perch-bird { animation: land 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 90ms); }
+  @keyframes land { from { transform: translateY(-2.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
+  .cloud-a { animation: drift 90s linear infinite alternate; }
+  .cloud-b { animation: drift 120s linear infinite alternate-reverse; }
+  @keyframes drift { from { translate: -2rem 0; } to { translate: 3rem 0; } }
+  .star { animation: twinkle 4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.7s); }
+  @keyframes twinkle { 50% { opacity: 0.35; } }
+}
+
+/* ---- notes ---------------------------------------------------------------- */
+
+.note {
+  margin-top: var(--s-4); padding: var(--s-3) var(--s-4);
+  background: var(--paper); border-left: 0.5rem solid var(--sun); border-radius: var(--r-s);
+}
+
+/* ---- the list of birds ---------------------------------------------------- */
+
+.section-title { margin-top: var(--s-6); }
+.section-title + p, .section-title + ul { margin-top: var(--s-2); }
+
+.birds { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-3); }
+@media (min-width: 62rem) { .birds { grid-template-columns: 1fr 1fr; gap: var(--s-4); } }
+.bird {
+  display: grid; grid-template-columns: 6rem minmax(0, 1fr); column-gap: var(--s-3); row-gap: var(--s-2); align-items: center;
+  grid-template-areas: "pic name" "visits visits" "actions actions";
+  padding: var(--s-3); background: var(--paper); border-radius: var(--r-l); box-shadow: var(--lift);
+}
+.bird-pic { grid-area: pic; }
+.bird-name { grid-area: name; }
+.bird .visits { grid-area: visits; max-width: 36ch; color: var(--ink-soft); }
+.bird .actions { grid-area: actions; }
+.bird h3 { overflow-wrap: anywhere; }
+.bird h3 a { text-decoration: none; display: inline-block; padding-block: 0.55rem; }
+.bird h3 a:hover { text-decoration: underline; }
+@media (min-width: 40rem) {
+  .bird {
+    grid-template-columns: 10rem minmax(0, 1fr); column-gap: var(--s-5); row-gap: 0; padding: var(--s-4);
+    grid-template-areas: "pic name" "pic visits" "pic actions"; grid-template-rows: auto auto 1fr;
+  }
+  .bird .visits { margin-top: var(--s-1); }
+  .bird .actions { align-self: start; }
+}
+/* Two columns of cards on wide screens: picture and name on top, then the words. */
+@media (min-width: 62rem) {
+  .bird {
+    grid-template-columns: 8.5rem minmax(0, 1fr); column-gap: var(--s-4); row-gap: var(--s-3); align-content: start;
+    grid-template-areas: "pic name" "visits visits" "actions actions"; grid-template-rows: auto;
+  }
+  .bird .visits { margin-top: 0; }
+  .bird .actions { margin-top: 0; align-self: end; }
+}
+.button:active { transform: translateY(2px); }
+
+.tile { display: grid; place-items: center; aspect-ratio: 1; border-radius: var(--r-m); background: var(--tile-sky); overflow: hidden; }
+.tile img { width: 92%; height: 92%; object-fit: contain; }
+.tile.photo img { width: 100%; height: 100%; object-fit: cover; }
+.tile.blank { font-family: var(--font-display); font-size: 3rem; font-weight: 700; color: rgba(22, 35, 58, 0.45); }
+.tile-0 { background: var(--tile-apricot); }
+.tile-1 { background: var(--tile-leaf); }
+.tile-2 { background: var(--tile-sky); }
+.tile-3 { background: var(--tile-blossom); }
+.tile-4 { background: var(--tile-lilac); }
+.tile-5 { background: var(--tile-butter); }
+.tile-6 { background: var(--tile-mint); }
+
+.first-ever {
+  display: inline-block; margin-bottom: var(--s-1); padding: 0.15rem 0.8rem;
+  background: var(--sun); border-radius: var(--r-pill); font-size: var(--t-small); font-weight: 700;
+}
+
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-2); margin-top: var(--s-1); }
+@media (min-width: 40rem) { .actions { margin-top: var(--s-3); } }
+.bird-page .actions, .bird-page .about .button { margin-top: var(--s-3); }
+
+.button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.6rem;
+  min-height: 3.5rem; padding: 0.4rem 1.4rem;
+  border: 3px solid var(--ink); border-radius: var(--r-pill);
+  background: var(--paper); color: var(--ink);
+  font: 700 var(--t-body)/1.2 var(--font-body); text-decoration: none; cursor: pointer; white-space: nowrap;
+}
+.button.primary { background: var(--house); border-color: var(--house); color: #fff; }
+.button[aria-pressed="true"] { border-color: var(--ink); color: #fff; background: linear-gradient(90deg, var(--ink) var(--played, 0%), #3a4a68 var(--played, 0%)); }
+.hear { min-width: 8.25rem; }
+
+/* While a recording plays: dancing bars in the button, a ring on the card, a singing bird. */
+.bars { display: inline-flex; align-items: flex-end; gap: 3px; height: 1.2rem; }
+.bars i { width: 4px; height: 100%; border-radius: 2px; background: currentColor; transform-origin: bottom; transform: scaleY(0.55); }
+.bird.is-singing { outline: 4px solid var(--house); outline-offset: -4px; }
+@media (prefers-reduced-motion: no-preference) {
+  .bars i { animation: bars 0.9s ease-in-out infinite; }
+  .bars i:nth-child(2) { animation-delay: -0.35s; }
+  .bars i:nth-child(3) { animation-delay: -0.6s; }
+  .bars i:nth-child(4) { animation-delay: -0.15s; }
+  @keyframes bars { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
+  .bird.is-singing .tile img { animation: sing 0.7s ease-in-out infinite; transform-origin: 50% 85%; }
+  @keyframes sing { 0%, 100% { transform: rotate(-3deg); } 50% { transform: rotate(3deg) translateY(-2px); } }
+}
+.button svg { width: 1.3rem; height: 1.3rem; flex: none; fill: currentColor; }
+@media (max-width: 39.99rem) { .bird .button { flex: 1 1 auto; padding-inline: 1rem; font-size: 1.1875rem; } }
+
+/* ---- other days ----------------------------------------------------------- */
+
+.days { margin-block: var(--s-6) var(--s-6); }
+.days .actions { margin-top: var(--s-3); }
+.day-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.75rem, 1fr)); gap: var(--s-2); margin-top: var(--s-3); }
+.day-card {
+  display: grid; gap: 0.1rem; align-content: start; padding: var(--s-3);
+  background: var(--paper); border: 3px solid var(--line); border-radius: var(--r-m); text-decoration: none;
+}
+.day-card:hover { border-color: var(--ink); }
+.day-name { font-family: var(--font-display); font-size: 1.3125rem; font-weight: 700; line-height: 1.15; }
+.day-date { font-size: var(--t-small); color: var(--ink-soft); }
+.day-count {
+  justify-self: start; margin-top: var(--s-2); padding: 0.05rem 0.7rem; border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--house) 10%, #fff); color: color-mix(in srgb, var(--house) 80%, #000); font-size: var(--t-small); font-weight: 700;
+}
+
+/* ---- one bird ------------------------------------------------------------- */
+
+.bird-band { padding-block: var(--s-3) 0; overflow: hidden; }
+.bird-band .button { border-color: transparent; box-shadow: 0 2px 0 rgba(22, 35, 58, 0.12); }
+.bird-band .button.primary { box-shadow: none; }
+.bird-hero { display: grid; gap: var(--s-3); align-items: end; padding-top: var(--s-4); }
+.bird-hero-words { padding-bottom: var(--s-5); }
+.bird-hero .latin { font-size: var(--t-lead); font-style: italic; color: #2c3a55; margin-top: var(--s-2); }
+.bird-hero .kind { color: #2c3a55; }
+.bird-hero .actions { margin-top: var(--s-4); }
+.bird-portrait { width: min(72%, 20rem); height: auto; justify-self: center; margin: -2.5rem 0 -4%; }
+@media (min-width: 46rem) {
+  .bird-hero { grid-template-columns: 1fr minmax(16rem, 24rem); gap: var(--s-6); }
+  .bird-hero-words { padding-bottom: var(--s-6); align-self: center; }
+  .bird-portrait { width: 100%; margin-top: 0; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bird-portrait { animation: arrive 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+  @keyframes arrive { from { transform: translateY(2rem) rotate(4deg); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+
+.bird-page { padding-block: var(--s-5) var(--s-6); }
+.facts { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.facts li { padding: var(--s-3) var(--s-4); background: var(--paper); border-radius: var(--r-m); box-shadow: var(--lift); color: var(--ink-soft); }
+.facts strong { display: block; font-family: var(--font-display); font-size: 1.625rem; line-height: 1.15; color: var(--ink); }
+
+.about { display: grid; gap: var(--s-4); align-items: start; }
+@media (min-width: 46rem) { .about { grid-template-columns: 1fr minmax(14rem, 20rem); gap: var(--s-6); } }
+.about-words { max-width: 60ch; }
+.about-words p + p { margin-top: var(--s-3); }
+.about .credit { font-size: var(--t-small); color: var(--ink-soft); }
+.photo-figure { margin-top: var(--s-6); }
+.photo-figure img { border-radius: var(--r-m); width: 100%; height: auto; background: var(--line); }
+.photo-figure figcaption { font-size: var(--t-small); color: var(--ink-soft); margin-top: 0.4rem; }
+
+.visit-days { list-style: none; margin: var(--s-3) 0 0; padding: 0; display: grid; gap: var(--s-1); max-width: 46rem; }
+.visit-days li {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-3);
+  padding: var(--s-2) var(--s-4); background: var(--paper); border-radius: var(--r-m);
+}
+.visit-days a { font-weight: 700; padding-block: 0.4rem; }
+.visit-when { color: var(--ink-soft); flex: 1; min-width: 11rem; }
+@media (min-width: 46rem) { .visit-days li { display: grid; grid-template-columns: 15.5rem 1fr auto; } }
+.visit-days .day-count { margin: 0; }
+
+/* ---- all the houses ------------------------------------------------------- */
+
+.sky-short .day-title { padding-block: var(--s-6) calc(var(--s-7) + 2rem); }
+.sky-short .day-title h1 { max-width: 13ch; }
+.house-cards { display: grid; gap: var(--s-4); margin-block: calc(var(--s-5) * -1) var(--s-7); position: relative; }
+@media (min-width: 52rem) { .house-cards { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
+.house-card {
+  --house: var(--c);
+  display: flex; flex-direction: column; overflow: hidden;
+  background: var(--paper); border-radius: var(--r-l); box-shadow: var(--lift); text-decoration: none;
+}
+/* A strip of the house colour with today's first birds standing along its lower edge. */
+.house-perch {
+  --perch: 4rem; container-type: inline-size;
+  display: flex; align-items: flex-end; gap: var(--s-2); min-height: 7rem; padding: var(--s-3) var(--s-4) 0;
+  background: color-mix(in srgb, var(--c) 22%, #fff); border-bottom: 0.6rem solid var(--c);
+}
+@supports (width: 1cqw) {
+  .house-perch img { --perch: min(3.5rem, 5.5rem / var(--max, 1), (100cqw - 3rem - (var(--n, 4) - 1) * var(--s-2)) / var(--sum, 4)); }
+}
+.house-perch img {
+  width: auto; height: calc(var(--perch) * var(--s));
+  margin-bottom: calc(var(--perch) * var(--s) * (var(--b) - 1));
+  position: relative; z-index: 1;
+}
+.house-perch img.faces-left { transform: scaleX(-1); }
+.house-perch.is-empty { min-height: 2.75rem; }
+.house-body { display: flex; flex-direction: column; gap: var(--s-1); align-items: flex-start; padding: var(--s-4); flex: 1; }
+.house-body h2 { color: var(--c); }
+.house-count { font-weight: 700; font-size: var(--t-lead); }
+.house-latest { color: var(--ink-soft); }
+.house-body .button { margin-top: auto; }
+.house-body .house-latest { margin-bottom: var(--s-3); }
+.house-body .first-ever { margin: 0 0 var(--s-3); }
+@media (max-width: 39.99rem) { .day-cards { grid-template-columns: 1fr 1fr; } .day-card:nth-child(7) { display: none; } }
+@media (max-width: 39.99rem) { .sky-short { --orb-x: 78%; --orb-y: 0.75rem; } .sky-short .cloud-a { display: none; } }
+
+/* Very narrow phones, or large text settings. */
+@media (max-width: 22rem) {
+  .bird { grid-template-columns: 4.5rem minmax(0, 1fr); }
+  .day-cards { grid-template-columns: 1fr; }
+  .day-card:nth-child(7) { display: grid; }
+  .house-tab { font-size: 1rem; }
+}
+/* Arriving on a new page moves keyboard and screen-reader focus to its title, without a ring. */
+h1:focus { outline: none; }
+
+.foot a { display: inline-block; padding-block: 0.6rem; }
+
+/* ---- smoothness -------------------------------------------------------------
+   Everything that moves uses transform or opacity only, so scrolling never waits
+   on a repaint. The sky stops moving once it has scrolled out of view. */
+.sky.is-offscreen *, .sky.is-offscreen *::before, .sky.is-offscreen *::after { animation-play-state: paused !important; }
+/* A background refresh swaps the page in place: no entrance animations the second time. */
+.is-refresh .perch-bird, .is-refresh .bird-portrait { animation: none !important; }
+.bird { scroll-margin-top: 1rem; }
+/* Add ?still=1 to the address to switch every animation off — for telling apart
+   a stutter caused by motion from one caused by something else. */
+.is-still *, .is-still *::before, .is-still *::after { animation: none !important; transition: none !important; }
+
+/* ---- picking a bird from the branch -------------------------------------------
+   Pointing at a perched bird shows its name; choosing it glides to its card, which
+   lights up with a ring in the house colour while the bird in the picture hops. */
+.perch-bird { position: relative; cursor: pointer; }
+.perch-bird::after {
+  content: attr(data-name);
+  position: absolute; left: 50%; top: 0; translate: -50% -55%; z-index: 2;
+  padding: 0.2rem 0.85rem; border-radius: var(--r-pill);
+  background: #fff; color: var(--ink); box-shadow: 0 2px 0 rgba(22, 35, 58, 0.14);
+  font-size: var(--t-small); font-weight: 700; line-height: 1.4; white-space: nowrap;
+  opacity: 0; pointer-events: none; transition: opacity 0.12s ease;
+}
+.perch-bird:hover::after, .perch-bird:focus-visible::after { opacity: 1; }
+/* The bird being pointed at comes to the front, so its neighbour can't cover the name. */
+.perch-bird:hover, .perch-bird:focus-visible { z-index: 3; }
+
+.bird { position: relative; }
+.bird.is-picked::after {
+  content: ""; position: absolute; inset: -0.4rem; border-radius: calc(var(--r-l) + 0.4rem);
+  border: 0.35rem solid var(--house); pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bird.is-picked::after { animation: picked-ring 2.5s ease-out both; }
+  @keyframes picked-ring {
+    0% { opacity: 0; transform: scale(1.05); }
+    14% { opacity: 1; transform: scale(1); }
+    70% { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  .bird.is-picked .tile img { animation: picked-hop 0.45s cubic-bezier(0.3, 0, 0.4, 1) 0.15s 2; }
+  @keyframes picked-hop { 50% { transform: translateY(-14%); } }
+}
+
+/* ---- "New!" ------------------------------------------------------------------
+   A sunny sticker on a bird making its first visit: on the corner of its picture
+   in the list, and over its head on the branch. It pops in, then rocks gently,
+   with two sparkles twinkling beside it. */
+.bird-pic { position: relative; display: block; }
+.sticker {
+  /* Top-left corner of the picture: clear of the bird's head and of the words beside it. */
+  position: absolute; top: -1.2rem; left: -1.1rem; z-index: 1;
+  width: 4.2rem; aspect-ratio: 1; display: grid; place-items: center;
+  rotate: -12deg; pointer-events: none;
+}
+.sticker svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: var(--sun); filter: none; }
+.sticker svg polygon { stroke: #fff; stroke-width: 5; stroke-linejoin: round; paint-order: stroke; }
+.sticker-word { position: relative; font-family: var(--font-display); font-weight: 700; font-size: 1.2rem; line-height: 1; color: var(--ink); letter-spacing: -0.01em; }
+.sparkle {
+  position: absolute; width: 0.95rem; aspect-ratio: 1; background: var(--sun);
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+}
+.sparkle-a { top: -0.35rem; left: -0.6rem; }
+.sparkle-b { bottom: -0.2rem; right: -0.75rem; width: 0.7rem; }
+@media (min-width: 40rem) { .sticker { width: 4.8rem; top: -1.5rem; left: -1.5rem; } .sticker-word { font-size: 1.3rem; } }
+
+/* On the branch the sticker floats above the bird; the name label replaces it on hover. */
+.sticker-perch { top: 0; left: 50%; translate: -50% -62%; width: 3.6rem; rotate: 10deg; transition: opacity 0.12s ease; }
+.sticker-perch .sticker-word { font-size: 1rem; }
+@media (min-width: 40rem) { .sticker-perch { width: 4.2rem; top: 0; left: 50%; } .sticker-perch .sticker-word { font-size: 1.15rem; } }
+.perch-bird:hover .sticker-perch { opacity: 0; }
+.perch-bird.faces-left .sticker-perch { transform: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sticker { animation: sticker-pop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) 0.5s both, sticker-rock 3.2s ease-in-out 1.2s infinite; }
+  @keyframes sticker-pop { from { scale: 0; } to { scale: 1; } }
+  @keyframes sticker-rock { 0%, 100% { rotate: -12deg; } 50% { rotate: -3deg; } }
+  .sticker-perch { animation-name: sticker-pop, sticker-rock-perch; }
+  @keyframes sticker-rock-perch { 0%, 100% { rotate: 10deg; } 50% { rotate: 1deg; } }
+  .sparkle { animation: sparkle 1.8s ease-in-out infinite; }
+  .sparkle-b { animation-delay: -0.9s; }
+  @keyframes sparkle { 0%, 100% { transform: scale(0.35) rotate(0deg); opacity: 0.2; } 50% { transform: scale(1) rotate(45deg); opacity: 1; } }
+}
+
+/* ---- every bird a house has heard ---------------------------------------------- */
+.all-birds { margin-top: var(--s-4); }
+.all-birds .button { white-space: normal; text-align: center; }
+.roll-page { padding-block: var(--s-4) var(--s-6); margin-top: calc(var(--s-5) * -1); position: relative; }
+.sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin-top: var(--s-4); }
+.sort-label { font-weight: 700; margin-right: var(--s-1); }
+.roll { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+.roll-bird {
+  display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--s-3); align-items: center; height: 100%;
+  padding: var(--s-2); background: var(--paper); border-radius: var(--r-m); box-shadow: var(--lift); text-decoration: none;
+}
+.roll-bird .tile { border-radius: var(--r-s); }
+.roll-words { display: grid; gap: 0.1rem; justify-items: start; padding-right: var(--s-2); }
+.roll-name { font-family: var(--font-display); font-size: 1.375rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.roll-line { font-size: var(--t-small); color: var(--ink-soft); line-height: 1.35; }
+.roll-bird:hover .roll-name { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.18em; }
+@media (max-width: 39.99rem) { .sky-short:has(.houses) { --orb-x: 86%; --orb-y: 9.5rem; } }
+
+/* A photograph instead of a cut-out drawing (the Wikipedia picture source). */
+.bird-portrait.is-photo { aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-l); margin: 0 0 var(--s-5); animation: none; }

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "garden",
+    "label": "The garden",
+    "color": "#b8336a",
+    "baseUrl": "https://birdnet.example.org",
+    "timezone": "America/Vancouver",
+    "adapter": "birdnet-pi",
+    "minConfidence": 0.7,
+    "access": false,
+    "blockSpecies": [],
+    "latitude": 49.3,
+    "longitude": -123.1
+  }
+]

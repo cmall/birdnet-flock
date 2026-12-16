@@ -1,0 +1,198 @@
+# The collector and the family site
+
+One job polls every BirdNET-Pi station,
+stores the detections in a SQLite database on the server, and writes static JSON
+feeds for the family site. The browser never talks to a Pi.
+
+```
+birds collect                 poll every station, then write the feeds (cron target)
+birds collect --rebuild       also rewrite every day and species file
+birds collect --no-wikipedia  skip Wikipedia lookups
+```
+
+Needs **Node 22.13 or newer** (it uses the built-in `node:sqlite`, so there is no
+native module to build). The other `birds` commands still run on Node 20.
+
+## Set up
+
+1. Copy `stations.example.json` to `data/stations.json` and edit it. `data/` is
+   git-ignored and outside the webroot.
+2. Set `BIRD_FEED_DIR` to a folder the web server serves, and
+   `BIRD_FEED_PUBLIC_BASE_URL` to its URL path (see `.env.example`).
+3. Install the cursor shim on each Pi (below).
+4. Add a cron line next to the existing sync, e.g. every 10 minutes:
+   `*/10 * * * * cd ~/birdnet-flock/birds && node bin/birds.js collect >> ~/birds-collect.log 2>&1`
+
+### Station list
+
+| Field | Meaning |
+| --- | --- |
+| `id` | Lowercase slug. Becomes the folder name in the feeds. |
+| `label` | What the family calls the house. |
+| `baseUrl` | The station's hostname, e.g. `https://birdnet.example.org`. |
+| `timezone` | IANA zone the Pi's clock is set to. BirdNET-Pi stores local time with no zone. |
+| `adapter` | `birdnet-pi` (the only one so far; BirdNET-Go would be a second adapter). |
+| `minConfidence` | Detections below this are stored but never shown. Default 0.7. |
+| `access` | `true` sends the Cloudflare Access service token (`BIRD_ACCESS_CLIENT_ID` / `BIRD_ACCESS_CLIENT_SECRET`). |
+| `blockSpecies` | Scientific names never shown for this station. |
+| `color` | The house's colour on the family site, e.g. `#2e7d4f`. |
+| `siteUrl` | The house's own address on the family site, e.g. `https://garden.example.org`. Optional. Must not be the same host as `baseUrl`. |
+| `latitude`, `longitude` | Rough position of the house, for the weather and the sun. One decimal place is plenty. Optional; never written to the feeds. |
+
+A station whose add-on was installed with `--token` needs that secret in `.env`
+as `BIRD_STATION_TOKEN_<ID>` (the station id in capitals, dashes as underscores).
+
+### The add-on on each Pi
+
+`birdnet-pi/install.sh` installs the two API endpoints on a station; see
+[birdnet-pi/README.md](../birdnet-pi/README.md). `detections-since.php` returns
+rows after a given SQLite `rowid`, oldest first, which is what lets the collector
+pick up exactly where it left off.
+
+Against a station that only has the older `recent-detections.php`, the collector
+falls back to it (last 7 days, no clip names) and logs a warning. Rows are
+de-duplicated on station + date + time + species, so installing the full add-on
+later backfills the whole history without duplicates and adds the clip names.
+
+## What a run does
+
+1. For each station, fetch pages after the stored cursor and append them. The
+   cursor is saved after every page.
+2. A station that fails is skipped. Its feeds keep the last data and
+   `stations.json` shows `online: false` with `lastReachedAt`. The next good poll
+   backfills from the cursor. The command exits non-zero only if every station failed.
+3. Resolve each new species on Wikipedia once (Wikidata taxon name, then the
+   scientific name as a title). Unresolved species are retried weekly and listed
+   at the end of the run; fix them in `data/wikipedia-overrides.json`:
+   `{"Larus argentatus": "American herring gull"}`.
+4. Copy the highest-confidence clip and spectrogram per species per day
+   (last `BIRD_COLLECTOR_CLIP_DAYS` days only; needs the cursor shim). Clips older
+   than `BIRD_COLLECTOR_CLIP_KEEP_DAYS` (default 60) are deleted and their day
+   files rewritten without the "Hear it" button; set it to 0 to keep them forever.
+5. Write the feeds.
+
+## Feeds
+
+All under `BIRD_FEED_DIR`, linked with `BIRD_FEED_PUBLIC_BASE_URL`.
+
+| File | What's in it |
+| --- | --- |
+| `stations.json` | Every station: `online`, `lastReachedAt`, `speciesToday`, links |
+| `<station>/today.json` | Today's birds (station-local day), plus `previousDay` for quiet mornings |
+| `<station>/days/index.json` | Every day with birds, newest first |
+| `<station>/days/<date>.json` | One day's birds |
+| `<station>/birds.json` | Every species the house has ever heard: days heard, first and latest date |
+| `species/<sci-slug>.json` | Wikipedia summary, lead photo, and when each house has heard it |
+| `clips/<station>/<date>/<species>.mp3` and `.png` | Best clip of the day and its spectrogram |
+
+A bird in a day file:
+
+```json
+{
+  "speciesKey": "stellers-jay",
+  "commonName": "Steller's Jay",
+  "scientificName": "Cyanocitta stelleri",
+  "visitCount": 3,
+  "detectionCount": 14,
+  "firstHeardAt": "2026-12-13T14:42:10.000Z",
+  "lastHeardAt": "2026-12-13T22:10:00.000Z",
+  "firstHeardLocal": "07:42",
+  "lastHeardLocal": "15:10",
+  "highestConfidence": 0.95,
+  "visits": [{"startAt": "…", "endAt": "…", "startLocal": "07:42", "endLocal": "07:51", "detections": 6}],
+  "firstEver": false,
+  "clip": {"audioUrl": "/bird-feeds/clips/home/2026-12-13/stellers-jay.mp3", "spectrogramUrl": "…png"},
+  "speciesUrl": "/bird-feeds/species/cyanocitta-stelleri.json"
+}
+```
+
+Each bird also carries `daysHeard` (days this house has heard it) and `rare`
+(true when that is no more than `BIRD_RARE_SHARE` of the station's days, 2% by
+default and never fewer than 3 days). A new station flags nothing as `firstEver`
+or `rare` for its first `BIRD_STATION_SETTLE_DAYS` (14), since everything is new
+to it. The branch at the top of a house page shows new and rare birds first, then
+the day's most frequent visitors.
+
+Detections of one species within `BIRD_VISIT_GAP_MINUTES` (default 10) are one
+visit. Birds are listed newest visitor first. `firstEver` marks the first day a
+house has heard a species.
+
+Times: `…At` fields are UTC instants; `…Local` fields are the clock time at the
+station. The conversion uses the server's time-zone data, so keep it current
+(Node's ICU and the Pi's `tzdata` must agree on the zone's rules).
+
+## The family site (flock.example.org)
+
+`site/` is the family site: three static files (`index.html`, `flock.css`,
+`flock.js`) that read the feeds above. No build step.
+
+Preview it with the feeds on this machine:
+
+```bash
+BIRD_FEED_DIR=./.bird-feeds node bin/birds.js collect   # refresh the feeds
+node bin/flock-dev.js                                   # http://localhost:4173
+```
+
+Pages: `/` (all houses; goes straight to the house when there is only one),
+`/<house>` (today), `/<house>/<yyyy-mm-dd>` (an earlier day),
+`/<house>/birds` (every bird the house has heard) and `/<house>/bird/<species>`.
+
+A house can also have its own address. Give the station a `siteUrl`
+(`https://garden.example.org`), point that name at this same site (add it to the
+vhost's `server_name` and its certificate), and on that address the house is the
+front page: `/`, `/<yyyy-mm-dd>` and `/bird/<species>`. Links between houses then
+use each house's own address. The Pi itself must be on a different name
+(`baseUrl`), for example `pandora-pi.example.org`.
+
+Updates can deploy themselves: `.github/workflows/deploy.yml` tests the project,
+copies it to your server over SSH and republishes the site files on every push,
+once you give the repository its two secrets and one variable (the file explains
+them). The first-time setup is below.
+
+To deploy the first time:
+
+1. Copy the three files in `site/` to the flock.example.org webroot.
+2. Point the collector's `BIRD_FEED_DIR` at `<webroot>/bird-feeds` and keep
+   `BIRD_FEED_PUBLIC_BASE_URL=/bird-feeds`. Exclude `bird-feeds/` from any rsync
+   `--delete`, like `bird-assets/` on example.org.
+3. Send unknown paths to `index.html` so `/brookswood` and the other page
+   addresses work. In the site's nginx vhost:
+   `location / { try_files $uri $uri/ /index.html; }`
+
+The birds on the branch are drawn at believable relative sizes, from a table of
+typical body lengths (`src/collector/body-lengths.js`). The scale is softened so
+an eagle doesn't dwarf a hummingbird, but a longer bird is never drawn smaller
+than a shorter one. A run lists any species the table lacks; add them to
+`data/body-lengths.json` as `{"Scientific name": 23}` (centimetres).
+
+Each house's colour comes from `color` in the station list. Bird pictures come
+from `illustrations.json`, which the collector rewrites on every run from the
+source chosen with `BIRD_ILLUSTRATIONS`: `generated` (drawings from the
+illustration generator's API at `BIRD_ILLUSTRATIONS_URL`, with Wikipedia photos
+for birds not drawn yet), `wikipedia` (photos only) or `none`. Only drawings
+perch on the branch; photographs stay in their tiles.
+
+### The sky
+
+For a station with `latitude` and `longitude`, the collector asks
+[Open-Meteo](https://open-meteo.com/) for the current weather and the sunrise and
+sunset times on every run and puts them in `stations.json` (`weather`). The site
+then paints that house's sky to match:
+
+- **Sun:** it rises on the left, is highest at midday and sets on the right, using
+  the real sunrise and sunset. Dawn and dusk colours appear around those times,
+  and night has a moon and stars.
+- **Weather:** clear, partly cloudy, cloudy, fog, drizzle, rain, snow or thunderstorm.
+- **Temperature:** frosted hills at 0°C and below, sun-dried hills from 27°C.
+- A line under the title reads, for example, "Light rain, 5°C right now".
+
+Without a position, or if the reading is more than three hours old, the sky falls
+back to the house's clock and fair weather. Earlier days always show a fair day.
+
+Open-Meteo needs no key and is free for non-commercial use (under 10,000 calls a
+day; three stations every ten minutes is about 430). Its data is CC BY 4.0, so the
+site's footer credits it. Set `BIRD_WEATHER_URL=off` to turn the weather off.
+
+To try a sky out, add any of these to a house page's address:
+`?sky=dawn|day|dusk|night`, `?sun=0.5` (0 is sunrise, 1 is sunset),
+`?weather=clear|partly-cloudy|cloudy|fog|drizzle|rain|snow|thunder`, `?temp=-5`.

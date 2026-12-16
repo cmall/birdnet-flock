@@ -1,0 +1,8 @@
+# Example cron lines (crontab -e, or your hosting panel's cron page).
+# Adjust the folder and the path to node (`which node`).
+
+# Family site: poll every station and rewrite the feeds, every 5 minutes.
+*/5 * * * * cd /home/flock/birdnet-flock && /usr/bin/node bin/birds.js collect >> /home/flock/birdnet-flock-collect.log 2>&1
+
+# Illustration generator (optional): look for new species and draw them, hourly.
+17 * * * * cd /home/flock/birdnet-flock && /usr/bin/node bin/birds.js sync >> /home/flock/birdnet-flock-sync.log 2>&1
