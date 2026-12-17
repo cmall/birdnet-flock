@@ -382,3 +382,94 @@ test('sky extras: smoke bands, Kp parsing, aurora by latitude, and the end of ra
   time += 3600;
   assert.equal((await run(time)).home.rainEndedAt, undefined, 'forgotten after an hour');
 });
+
+test('stories: streaks, returns, milestones and the year in review', async () => {
+  const {streakEnding, returnOn, milestoneCrossed, yearReview, daysBetween} = await import('../src/collector/story.js');
+  const run = ['2026-02-27', '2026-02-28', '2026-03-01', '2026-03-02', '2026-03-04'];
+  assert.equal(streakEnding(run, '2026-03-02'), 4, 'a run crosses the end of February');
+  assert.equal(streakEnding(run, '2026-03-04'), 1);
+  assert.equal(streakEnding(run, '2026-03-03'), 0, 'not heard that day');
+  assert.equal(daysBetween('2026-12-31', '2027-01-01'), 1);
+
+  // A swallow: summer 2025, back in April 2026.
+  const swallow = ['2025-01-20', '2025-04-03', '2025-04-04', '2025-08-30', '2026-04-11', '2026-04-12'];
+  assert.deepEqual(returnOn(swallow, '2026-04-11'), {awayDays: 224, lastSeen: '2025-08-30', lastYear: '2025-04-03'});
+  assert.equal(returnOn(swallow, '2026-04-12'), null, 'only the day it comes back');
+  assert.equal(returnOn(swallow, '2025-01-20'), null, 'a first visit is not a return');
+  assert.deepEqual(returnOn(['2026-01-01', '2026-03-01'], '2026-03-01'), {awayDays: 59, lastSeen: '2026-01-01', lastYear: null});
+  assert.equal(returnOn(['2026-01-01', '2026-02-01'], '2026-02-01'), null, 'a month is a quiet spell, not a season away');
+
+  assert.deepEqual([milestoneCrossed(99, 100), milestoneCrossed(98, 101), milestoneCrossed(100, 101), milestoneCrossed(9, 26), milestoneCrossed(0, 0)], [100, 100, null, 25, null]);
+
+  const speciesDates = new Map([
+    ['chickadee', ['2025-12-30', '2026-01-01', '2026-01-02', '2026-01-03', '2026-06-01']],
+    ['crow', ['2026-01-02', '2026-06-01']],
+    ['tern', ['2026-06-01']],
+    ['old-timer', ['2025-05-05']],
+  ]);
+  const names = new Map([['chickadee', {commonName: 'Chickadee', scientificName: 'Poecile a'}], ['crow', {commonName: 'Crow', scientificName: 'Corvus b'}], ['tern', {commonName: 'Tern', scientificName: 'Sterna c'}]]);
+  const days = [{date: '2026-06-01', species: 3, detections: 30}, {date: '2026-01-03', species: 1, detections: 4}, {date: '2026-01-02', species: 2, detections: 9}, {date: '2026-01-01', species: 1, detections: 2}, {date: '2025-12-30', species: 1, detections: 1}];
+  const y = yearReview({year: 2026, days, speciesDates, names});
+  assert.deepEqual([y.daysWithBirds, y.species, y.detections, y.newSpecies], [4, 3, 45, 2]);
+  assert.deepEqual(y.busiestDay, {date: '2026-06-01', species: 3});
+  assert.deepEqual([y.mostLoyal.commonName, y.mostLoyal.days], ['Chickadee', 4]);
+  assert.deepEqual([y.rarest.commonName, y.rarest.date], ['Tern', '2026-06-01']);
+  assert.deepEqual([y.longestStreak.commonName, y.longestStreak.streak], ['Chickadee', 3]);
+  assert.deepEqual(y.newcomers.map((b) => b.commonName), ['Crow', 'Tern']);
+  assert.deepEqual([y.months[0].species, y.months[5].species, y.months[1].species], [2, 3, 0]);
+  assert.equal(y.firstOfYear, '2026-01-01');
+  assert.equal(yearReview({year: 2024, days, speciesDates, names}), null);
+});
+
+test('sunrise and sunset are within a couple of minutes of the almanac', async () => {
+  const {sunTimes, clockAt} = await import('../src/collector/sun.js');
+  const minutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3));
+  const near = (got, want, within = 3) => assert.ok(Math.abs(minutes(got) - minutes(want)) <= within, `${got} should be within ${within} minutes of ${want}`);
+  // Vancouver, midwinter and midsummer (published almanac times, here in UTC so the
+  // test does not depend on a region's daylight-saving rules).
+  const dec = sunTimes('2026-12-21', 49.26, -123.11);
+  near(clockAt(dec.sunrise, 'UTC'), '16:05');
+  near(clockAt(dec.sunset, 'UTC'), '00:16');
+  const jun = sunTimes('2026-06-21', 49.26, -123.11);
+  near(clockAt(jun.sunrise, 'UTC'), '12:07');
+  near(clockAt(jun.sunset, 'UTC'), '04:21');
+  // Sydney at the equinox: about twelve hours of day.
+  const syd = sunTimes('2026-03-20', -33.87, 151.21);
+  near(clockAt(syd.sunrise, 'UTC'), '20:00', 6);
+  near(clockAt(syd.sunset, 'UTC'), '08:10', 6);
+  assert.equal(clockAt(new Date('2026-07-01T12:30:00Z'), 'America/Toronto'), '08:30');
+  // Above the Arctic Circle the midwinter sun never rises.
+  assert.equal(sunTimes('2026-12-21', 69.65, 18.96), null);
+});
+
+test('reference recordings: picks a short top-quality song and remembers the answer', async () => {
+  const {pickRecording, loadReferenceSongs} = await import('../src/collector/xeno-canto.js');
+  const recordings = [
+    {id: '11', file: 'https://xeno-canto.org/11/download', rec: 'A. Long', lic: '//creativecommons.org/licenses/by-nc-sa/4.0/', type: 'song', length: '3:10'},
+    {id: '12', file: 'https://xeno-canto.org/12/download', rec: 'B. Call', lic: '//creativecommons.org/licenses/by-nc-nd/4.0/', type: 'call', length: '0:08'},
+    {id: '13', file: 'https://xeno-canto.org/13/download', rec: 'C. Song', lic: '//creativecommons.org/licenses/by-sa/4.0/', type: 'song, male', length: '0:21'},
+    {id: '14', file: 'http://insecure.test/14', rec: 'D', type: 'song', length: '0:10'},
+    {id: 'x', file: 'https://xeno-canto.org/x', type: 'song', length: '0:10'},
+  ];
+  assert.deepEqual(pickRecording({recordings}), {audioUrl: 'https://xeno-canto.org/13/download', pageUrl: 'https://xeno-canto.org/13', recordist: 'C. Song', licenceUrl: 'https://creativecommons.org/licenses/by-sa/4.0/', kind: 'song'});
+  assert.equal(pickRecording({recordings: [recordings[0]]}), null, 'three minutes is too long to sit through');
+  assert.equal(pickRecording({}), null);
+
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'flock-xc-'));
+  const asked = [];
+  const fetchImpl = async (url) => {
+    const u = new URL(String(url));
+    asked.push(u.searchParams.get('query'));
+    assert.equal(u.searchParams.get('key'), 'k1');
+    return new Response(JSON.stringify({recordings: /corvus/i.test(u.searchParams.get('query')) ? recordings : []}), {status: 200, headers: {'content-type': 'application/json'}});
+  };
+  const cfg = {apiKey: 'k1', cacheFile: path.join(dir, 'songs.json'), species: [{sciName: 'Corvus brachyrhynchos'}, {sciName: 'Nomen nudum'}], fetchImpl, userAgent: 't', now: new Date('2026-12-01T00:00:00Z')};
+  const first = await loadReferenceSongs(cfg);
+  assert.deepEqual(Object.keys(first), ['Corvus brachyrhynchos']);
+  assert.deepEqual(asked, ['gen:Corvus sp:brachyrhynchos q:A', 'gen:Nomen sp:nudum q:A']);
+  await loadReferenceSongs({...cfg, now: new Date('2026-12-02T00:00:00Z')});
+  assert.equal(asked.length, 2, 'neither is asked about again the next day');
+  await loadReferenceSongs({...cfg, now: new Date('2027-04-01T00:00:00Z')});
+  assert.equal(asked.length, 3, 'a species with nothing found is retried after a few months');
+  assert.deepEqual(await loadReferenceSongs({...cfg, apiKey: undefined}), {}, 'no key, no lookups');
+});

@@ -444,8 +444,8 @@ export async function runSetup({
   io.say(`Saved your answers (${path.relative(root, stationsFile)} and .env).`);
 
   if (mode === 'webroot') {
-    for (const name of ['index.html', 'flock.css', 'flock.js']) await fs.copyFile(path.join(root, 'site', name), path.join(webroot, name));
-    io.say(`Copied the site's three files into ${webroot}.`);
+    for (const name of await fs.readdir(path.join(root, 'site'))) await fs.copyFile(path.join(root, 'site', name), path.join(webroot, name));
+    io.say(`Copied the site's files into ${webroot}.`);
   }
 
   // --- first birds -------------------------------------------------------------------

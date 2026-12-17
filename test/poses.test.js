@@ -24,6 +24,9 @@ test('cleanPoses keeps well-formed poses and drops half a wingbeat', () => {
   assert.equal(cleanPoses({flyUp: {url: '/u.webp'}, flyDown: {url: '/d.webp', ratio: 0.7, bodyY: 0.2}}), null);
   assert.equal(cleanPoses({asleep: {url: 'javascript:alert(1)'}}), null);
   assert.equal(cleanPoses({flyUp: {url: '/u.webp', ratio: 99, bodyY: 0.5}, flyDown: {url: '/d.webp', ratio: 0.7, bodyY: 7}}), null);
+  // An owl's head turned each way: both or neither.
+  assert.deepEqual(cleanPoses({lookLeft: {url: '/l.webp'}, lookRight: {url: '/r.webp'}}), {lookLeft: {url: '/l.webp'}, lookRight: {url: '/r.webp'}});
+  assert.equal(cleanPoses({lookLeft: {url: '/l.webp'}}), null);
   assert.equal(cleanPoses(null), null);
   assert.equal(cleanPoses('nope'), null);
 });
@@ -131,4 +134,23 @@ test('preparePose: asleep keeps the frame, flight poses are trimmed and measured
   assert.equal(fly.ratio, 0.5);                       // 160 wide, 80 tall
   assert.ok(Math.abs(fly.bodyY - 0.87) < 0.02);        // the body is the bottom quarter
   await assert.rejects(preparePose(await sharp({create: {width: 8, height: 8, channels: 4, background: {r: 0, g: 0, b: 0, alpha: 0}}}).png().toBuffer(), 'flyDown'), /empty/);
+});
+
+test('which poses a bird gets, and the checks a redraw must pass', async () => {
+  const {posesFor, checkPose, posePrompt} = await import('../src/poses/generate.js');
+  assert.deepEqual(posesFor('American Crow'), ['asleep', 'flyUp', 'flyDown']);
+  assert.deepEqual(posesFor('Northern Saw-whet Owl'), ['asleep', 'flyUp', 'flyDown', 'lookLeft', 'lookRight']);
+  assert.deepEqual(posesFor('Common Nighthawk'), ['asleep', 'flyUp', 'flyDown'], 'only owls, not everything with a long name');
+  const ref = {x0: 300, y0: 150, w: 420, h: 750};
+  const ok = {x0: 280, y0: 180, w: 460, h: 722};
+  assert.equal(checkPose('asleep', ok, ref, 1024, 'chroma-key'), null);
+  assert.equal(checkPose('lookLeft', ok, ref, 1024, 'chroma-key'), null);
+  assert.match(checkPose('asleep', ok, ref, 1024, 'passthrough'), /cut-out/);
+  assert.match(checkPose('asleep', {...ok, y0: 100}, ref, 1024, 'chroma-key'), /does not stand/);
+  assert.match(checkPose('asleep', {x0: 300, y0: 500, w: 300, h: 400}, ref, 1024, 'chroma-key'), /same size/);
+  assert.match(checkPose('flyUp', {x0: 0, y0: 100, w: 900, h: 700}, ref, 1024, 'chroma-key'), /off the edge/);
+  assert.match(checkPose('flyUp', {x0: 60, y0: 400, w: 900, h: 240}, ref, 1024, 'chroma-key'), /unlikely shape/);
+  assert.equal(checkPose('flyDown', {x0: 60, y0: 200, w: 880, h: 700}, ref, 1024, 'chroma-key'), null);
+  assert.match(checkPose('flyUp', null, ref, 1024, 'chroma-key'), /empty/);
+  assert.match(posePrompt("Anna's Hummingbird", 'asleep'), /The bird is a Anna's Hummingbird\.[\s\S]*asleep/);
 });

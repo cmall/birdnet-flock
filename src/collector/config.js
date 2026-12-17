@@ -154,6 +154,9 @@ export function loadCollectorConfig(config, env = process.env) {
     //   aurora  the planetary Kp index, for the northern lights (NOAA, no key)
     airUrl: str('BIRD_AIR_URL', 'https://air-quality-api.open-meteo.com/v1/air-quality'),
     auroraUrl: str('BIRD_AURORA_URL', 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'),
+    // A free xeno-canto key turns on a clean reference recording for each bird — SECRET.
+    xenoCantoKey: env.BIRD_XENO_CANTO_KEY || undefined,
+    referenceSongsCacheFile: path.resolve(config.dataDir, 'reference-songs.json'),
     // 'off' makes the family site stand still for everyone unless a reader turns movement on.
     siteAnimations: str('BIRD_SITE_ANIMATIONS', 'on') !== 'off',
     // Cloudflare Access service token — SECRET, sent only to stations with "access": true.

@@ -13,6 +13,35 @@
   const HOUSE_COLOURS = ['#b8336a', '#2e7d4f', '#1f6fb2', '#b5541a', '#6b4fa0'];
   const REFRESH_MS = 10 * 60 * 1000;
 
+  // Kitchen screen: a view for a tablet left on a counter. Big, nothing to press but
+  // "Hear it", refreshed often, and the screen is asked to stay awake. ?kitchen=1 turns
+  // it on for this tab (it survives moving between pages); ?kitchen=0 turns it off.
+  const KITCHEN_KEY = 'flock-kitchen';
+  {
+    const k = new URLSearchParams(location.search).get('kitchen');
+    try {
+      if (k === '0') sessionStorage.removeItem(KITCHEN_KEY);
+      else if (k !== null) sessionStorage.setItem(KITCHEN_KEY, '1');
+    } catch { /* no storage: the address decides, one page at a time */ }
+  }
+  const kitchen = () => {
+    const k = new URLSearchParams(location.search).get('kitchen');
+    if (k !== null) return k !== '0';
+    try { return sessionStorage.getItem(KITCHEN_KEY) === '1'; } catch { return false; }
+  };
+  document.documentElement.classList.toggle('is-kitchen', kitchen());
+  let wakeLock = null;
+  async function stayAwake() {
+    if (!kitchen() || wakeLock || !('wakeLock' in navigator) || document.hidden) return;
+    try {
+      wakeLock = await navigator.wakeLock.request('screen');
+      wakeLock.addEventListener('release', () => { wakeLock = null; });
+    } catch { /* the device said no (low battery, or not allowed): carry on without */ }
+  }
+  document.addEventListener('visibilitychange', stayAwake);
+  document.addEventListener('pointerdown', stayAwake, {passive: true});
+  stayAwake();
+
   // Movement can be switched off three ways: by the reader (the switch at the foot of the
   // page, remembered on this device), by whoever runs the site (BIRD_SITE_ANIMATIONS=off),
   // and for one visit with ?still=1. The reader's own choice wins over the site's.
@@ -28,6 +57,7 @@
   let audio = null;
   let playingButton = null;
   let refreshTimer = null;
+  let references = null;
 
   // ---- small helpers ---------------------------------------------------------
 
@@ -125,7 +155,7 @@
     button.style.removeProperty('--played');
     button.innerHTML = state === 'playing' ? `${ICON_BARS}<span>Stop</span>`
       : state === 'failed' ? '<span>No sound just now</span>'
-      : `${ICON_PLAY}<span>Hear it</span>`;
+      : `${ICON_PLAY}<span>${button.dataset.label || 'Hear it'}</span>`;
     button.closest('.bird')?.classList.toggle('is-singing', state === 'playing');
   }
 
@@ -139,9 +169,10 @@
     if (state === 'failed') setTimeout(() => { if (playingButton !== button) setButton(button, 'idle'); }, 4000);
   }
 
-  function hearButton(b) {
+  /** @param {{clip?: {audioUrl?: string}, commonName: string}} b @param {{label?: string, plain?: boolean}} [opts] */
+  function hearButton(b, opts = {}) {
     if (!b.clip?.audioUrl) return null;
-    const button = h('button', {class: 'button primary hear', type: 'button', 'aria-label': `Hear the ${b.commonName}`});
+    const button = h('button', {class: `button ${opts.plain ? '' : 'primary '}hear`, type: 'button', 'aria-label': opts.label ? `${opts.label}: ${b.commonName}` : `Hear the ${b.commonName}`, 'data-label': opts.label || null});
     setButton(button, 'idle');
     button.addEventListener('click', () => {
       const wasPlaying = playingButton === button;
@@ -419,7 +450,118 @@
    * @param {{phase: string, condition: string, temp: string, weather: any}} [sky] today's sky, so the birds
    *   can sleep after dark and react to cold, rain and wind
    */
-  function perch(birds, sky) {
+  /**
+   * What time of year it is at a house on a date: the season (flipped south of the
+   * equator) and any holiday being marked. ?season= and ?holiday= try one out.
+   */
+  function timeOfYear(date, southern) {
+    const q = new URLSearchParams(location.search);
+    const month = (Number(date.slice(5, 7)) - 1 + (southern ? 6 : 0)) % 12; // 0 = January, in northern terms
+    const md = date.slice(5);
+    const season = ['winter', 'winter', 'buds', 'blossom', 'blossom', 'summer', 'summer', 'summer', 'autumn', 'autumn', 'late-autumn', 'winter'][month];
+    const holiday = md >= '12-01' || md === '01-01' ? 'lights' : md >= '10-24' && md <= '10-31' ? 'pumpkins' : null;
+    return {
+      date,
+      season: ['winter', 'buds', 'blossom', 'summer', 'autumn', 'late-autumn'].includes(q.get('season')) ? q.get('season') : season,
+      holiday: ['lights', 'pumpkins', 'none'].includes(q.get('holiday')) ? (q.get('holiday') === 'none' ? null : q.get('holiday')) : holiday,
+    };
+  }
+
+  /** The branch through the year: bare, in bud, in blossom, in leaf, turning, nearly bare again. */
+  function branchDress(season) {
+    const rnd = (n) => { const x = Math.sin(n * 53.3) * 43758.5453; return x - Math.floor(x); };
+    const spots = [3, 13, 24, 36, 47, 59, 70, 81, 92];
+    const leafAt = (x, i, colour, size = 1) => {
+      const up = i % 2 === 0;
+      const el = leaf('');
+      el.setAttribute('class', 'leaf leaf-season');
+      el.setAttribute('style', `left:${x}%;${up ? 'bottom:55%' : 'top:55%'};width:${(2.1 * size).toFixed(2)}rem;fill:${colour};transform:rotate(${up ? -(22 + rnd(i) * 26) : 20 + rnd(i) * 26}deg)`);
+      return el;
+    };
+    const greens = ['#4da35a', '#3f9150', '#57ad62'];
+    const autumn = ['#d9772b', '#c9432e', '#e5a823', '#b8562a', '#e08a2f'];
+    if (season === 'winter') return [];
+    if (season === 'buds') return spots.map((x, i) => h('i', {class: 'bud', style: `left:${x + 1}%;${i % 2 ? 'top:60%' : 'bottom:70%'}`}));
+    if (season === 'blossom') {
+      return [...spots.filter((_, i) => i % 2 === 0).map((x, i) => leafAt(x, i * 2, greens[i % 3], 0.75)),
+        ...spots.map((x, i) => svg('svg', {class: 'blossom', viewBox: '0 0 20 20', style: `left:${x + 3 + rnd(i + 7) * 3}%;${i % 2 ? 'top:25%' : 'bottom:55%'}`},
+          [0, 72, 144, 216, 288].map((a) => svg('ellipse', {cx: 10, cy: 5, rx: 3.2, ry: 4.6, transform: `rotate(${a} 10 10)`})), svg('circle', {cx: 10, cy: 10, r: 2.2})))];
+    }
+    if (season === 'summer') return spots.map((x, i) => leafAt(x, i, greens[i % 3], 1 + rnd(i + 3) * 0.2));
+    if (season === 'autumn') return [...spots.filter((_, i) => i !== 4).map((x, i) => leafAt(x, i, autumn[i % 5])), h('i', {class: 'falling-leaf', style: `left:38%;--leaf:${autumn[1]}`}), h('i', {class: 'falling-leaf', style: `left:74%;--leaf:${autumn[2]};--late:3.5s`})];
+    return [leafAt(13, 1, autumn[0], 0.9), leafAt(59, 5, autumn[3], 0.9), leafAt(92, 8, autumn[2], 0.85), h('i', {class: 'falling-leaf', style: `left:52%;--leaf:${autumn[4]}`})];
+  }
+
+  /** A string of coloured lights under the branch in December; pumpkins on it for Halloween. */
+  function branchHoliday(holiday) {
+    if (holiday === 'lights') {
+      const colours = ['#e2574c', '#f4d03f', '#5cb85c', '#4a90d9', '#e86aa6'];
+      return h('div', {class: 'fairy-lights'}, Array.from({length: 18}, (_, i) => h('i', {style: `--c:${colours[i % colours.length]};--i:${i}`})));
+    }
+    if (holiday === 'pumpkins') {
+      const pumpkin = (cls) => svg('svg', {class: `pumpkin ${cls}`, viewBox: '0 0 60 50'},
+        svg('path', {class: 'stalk', d: 'M27 8 q2 -8 9 -6 l-2 5 q-3 0 -3 4 z'}),
+        svg('ellipse', {cx: 30, cy: 30, rx: 27, ry: 19}), svg('ellipse', {class: 'rib', cx: 30, cy: 30, rx: 13, ry: 19}),
+        svg('path', {class: 'face', d: 'M16 24 l6 -6 l3 7 z M44 24 l-6 -6 l-3 7 z M14 34 q16 14 32 0 l-5 1 l-3 -3 l-4 4 l-4 -4 l-4 4 l-4 -4 l-3 3 z'}));
+      return [pumpkin('pumpkin-a'), pumpkin('pumpkin-b')];
+    }
+    return null;
+  }
+
+  /**
+   * Where a hat would sit on a drawing: the top of the bird and how wide it is there.
+   * Read from the picture itself, in a small copy. Pictures from another site can only
+   * be read when that site allows it; when it does not, there is simply no hat.
+   */
+  const headCache = new Map();
+  function headOf(url) {
+    if (!headCache.has(url)) {
+      headCache.set(url, new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const N = 96;
+            const c = document.createElement('canvas');
+            c.width = c.height = N;
+            const g = c.getContext('2d', {willReadFrequently: true});
+            g.drawImage(img, 0, 0, N, N);
+            const a = g.getImageData(0, 0, N, N).data;
+            const span = (y) => { let x0 = -1, x1 = -1; for (let x = 0; x < N; x++) if (a[(y * N + x) * 4 + 3] > 60) { if (x0 < 0) x0 = x; x1 = x; } return x0 < 0 ? null : [x0, x1]; };
+            let top = 0;
+            while (top < N && !span(top)) top++;
+            // A few rows down, past a stray crest feather, the head is as wide as a hat should be.
+            const row = span(Math.min(N - 1, top + 5));
+            if (!row) return resolve(null);
+            resolve({x: (row[0] + row[1]) / 2 / N, y: top / N, w: Math.max(0.12, Math.min(0.34, (row[1] - row[0]) / N))});
+          } catch { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      }));
+    }
+    return headCache.get(url);
+  }
+
+  /** In December every bird on the branch gets a red hat, sized and placed for its own head. */
+  function dressBirds(root) {
+    for (const bird of root.querySelectorAll('.perch-bird')) {
+      const rig = bird.querySelector('.rig');
+      const shown = bird.querySelector('.pose-asleep') || bird.querySelector('.pose-perched');
+      if (!rig || !shown) continue;
+      headOf(shown.currentSrc || shown.src).then((head) => {
+        if (!head || !rig.isConnected || rig.querySelector('.hat')) return;
+        const left = bird.classList.contains('faces-left');
+        const x = left ? 1 - head.x : head.x;
+        rig.append(svg('svg', {class: `hat${left ? ' faces-left' : ''}`, viewBox: '0 0 60 50', style: `left:${(x * 100).toFixed(1)}%;top:${(head.y * 100).toFixed(1)}%;width:${(head.w * 150).toFixed(1)}%`},
+          svg('path', {class: 'hat-red', d: 'M8 38 Q18 6 40 8 Q54 10 56 26 Q48 16 40 20 Q46 28 48 38 Z'}),
+          svg('rect', {class: 'hat-white', x: 4, y: 34, width: 48, height: 11, rx: 5.5}),
+          svg('circle', {class: 'hat-white', cx: 55, cy: 28, r: 5})));
+      });
+    }
+  }
+
+  function perch(birds, sky, when) {
     // Who gets a place on the branch: any bird that is new or rare at this house first
     // (new before rare, rarest first), then the day's most frequent visitors.
     const special = birds.filter((b) => b.firstEver || b.rare)
@@ -430,28 +572,36 @@
     if (shown.length === 0) return null;
     const pics = shown.map((b) => art[b.speciesKey]);
     const night = sky?.phase === 'night';
+    const egg = new URLSearchParams(location.search).get('egg');
+    const aprilFool = egg === 'penguin' || (Boolean(sky) && when?.date?.slice(5) === '04-01');
+    const penguinAt = Math.min(shown.length - 1, 2);
     const windKph = sky?.windKph ?? 0;
     // A breeze under 10 km/h moves nothing; a gale tops out at a gentle rock.
     const sway = windKph < 10 ? 0 : Math.min(1.5, windKph / 32);
     const mood = `${night ? ' is-night' : ''}${sky?.temp === 'freezing' ? ' is-freezing' : ''}${['rain', 'drizzle', 'thunder'].includes(sky?.condition) ? ' is-wet' : ''}${sway ? ' is-windy' : ''}${sky?.condition === 'snow' ? ' is-snowy' : ''}`;
-    return h('div', {class: `perch wrap${mood}`, 'aria-hidden': 'true', style: sway ? `--sway:${sway.toFixed(2)}deg;--gust:${(5.2 - sway * 1.6).toFixed(2)}s` : null},
+    return h('div', {class: `perch wrap${mood}${when?.holiday ? ` holiday-${when.holiday}` : ''}`, 'aria-hidden': 'true', 'data-today': sky ? '1' : null, 'data-weather': sky?.weather?.summary ?? null, style: sway ? `--sway:${sway.toFixed(2)}deg;--gust:${(5.2 - sway * 1.6).toFixed(2)}s` : null},
       // Four birds fit on a phone and six on a wider screen; each gets its own totals.
       h('div', {class: 'perch-birds', style: `${rowVars(pics, 4, '4')};${rowVars(pics, 6, '6')}`}, shown.map((b, i) => {
         const pic = art[b.speciesKey];
         const size = sizeOf(pic).toFixed(3);
         // Every third bird faces the other way, so the row looks like a real gathering.
         const asleep = night && !nightBird(b);
+        // On the first of April one bird on the branch is, without comment, a penguin.
+        const penguin = aprilFool && i === penguinAt;
         const state = `${asleep ? ' is-asleep' : ''}${night && !asleep ? ' is-night-bird' : ''}${restless(b) ? ' is-restless' : ''}`;
         return h('a', {class: `perch-bird${i % 3 === 1 ? ' faces-left' : ''}${b.firstEver ? ' is-new' : ''}${state}`, href: `#${b.speciesKey}`, tabindex: '-1', 'data-key': b.speciesKey, 'data-name': `${b.commonName}${b.firstEver ? ', first visit' : b.rare ? ', a rare visitor' : ''}${asleep ? ', asleep' : ''}`, style: `--i:${i};--s:${size};--b:${pic.baseline ?? 0.9}`},
           // The rig is what moves; its bottom edge is the bird's feet.
           h('span', {class: 'rig'},
-            h('img', {class: 'pose pose-perched', src: pic.url, alt: '', decoding: 'async', width: 512, height: 512}),
+            h('img', {class: 'pose pose-perched', src: penguin ? '/penguin.webp' : pic.url, alt: '', decoding: 'async', width: 512, height: 512}),
             // The same bird, drawn asleep in the same frame, swapped in after dark.
-            asleep && pic.poses?.asleep ? h('img', {class: 'pose pose-asleep', src: pic.poses.asleep.url, alt: '', decoding: 'async', width: 512, height: 512}) : null,
+            asleep && pic.poses?.asleep && !penguin ? h('img', {class: 'pose pose-asleep', src: pic.poses.asleep.url, alt: '', decoding: 'async', width: 512, height: 512}) : null,
+            // An owl also has its head drawn turned each way, to watch whoever is watching it.
+            !asleep && pic.poses?.lookLeft && !penguin ? [h('img', {class: 'pose pose-look pose-look-left', src: pic.poses.lookLeft.url, alt: '', decoding: 'async', loading: 'lazy', width: 512, height: 512}),
+              h('img', {class: 'pose pose-look pose-look-right', src: pic.poses.lookRight.url, alt: '', decoding: 'async', loading: 'lazy', width: 512, height: 512})] : null,
             asleep ? h('span', {class: 'zzz'}, h('i', null, 'z'), h('i', null, 'z'), h('i', null, 'z')) : null),
           b.firstEver ? newSticker('sticker-perch') : null);
       })),
-      h('div', {class: 'branch'}, leaf('leaf-a'), leaf('leaf-b'), leaf('leaf-c')),
+      h('div', {class: `branch season-${when?.season ?? 'summer'}`}, when ? branchDress(when.season) : [leaf('leaf-a'), leaf('leaf-b'), leaf('leaf-c')], branchHoliday(when?.holiday)),
       // Says how many are not on the branch, at each screen size (4 fit on a phone, 6 on a tablet).
       birds.length > 4 ? h('p', {class: `perch-more${birds.length > 6 ? '' : ' phone-only'}`},
         h('span', {class: 'phone-only'}, `and ${word(birds.length - 4).toLowerCase()} more below`),
@@ -465,12 +615,79 @@
           tile(b.speciesKey, b.commonName), b.firstEver ? newSticker() : null),
         h('div', {class: 'bird-name'},
           b.firstEver ? h('p', {class: 'first-ever'}, `First visit ever to ${house.label}`)
+            : b.returned ? h('p', {class: 'first-ever'}, 'Welcome back')
             : b.rare ? h('p', {class: 'first-ever'}, `A rare visitor to ${house.label}`) : null,
           h('h3', null, h('a', {href: to(house, `/bird/${slugOf(b)}`)}, b.commonName))),
-        h('p', {class: 'visits'}, visitSentence(b)),
+        h('p', {class: 'visits'}, visitSentence(b), storyLine(b) ? h('span', {class: 'story'}, storyLine(b)) : null),
         h('div', {class: 'actions'},
           hearButton(b),
           h('a', {class: 'button', href: to(house, `/bird/${slugOf(b)}`)}, 'About this bird')))));
+  }
+
+  const monthDay = (ymd) => parseDate(ymd).toLocaleDateString('en-CA', {month: 'long', day: 'numeric'});
+  /** "five months", "seven weeks" */
+  function spanWords(days) {
+    if (days >= 345) { const y = Math.round(days / 365); return y === 1 ? 'a year' : `${word(y).toLowerCase()} years`; }
+    if (days >= 56) { const m = Math.round(days / 30.4); return `${word(m).toLowerCase()} months`; }
+    const w = Math.round(days / 7);
+    return `${word(w).toLowerCase()} weeks`;
+  }
+  /** The one extra thing worth saying about a bird today: it is back, or it is on a long run. */
+  function storyLine(b) {
+    if (b.returned) {
+      return ` Back after ${spanWords(b.returned.awayDays)} away.${b.returned.lastYear ? ` Last year it arrived on ${monthDay(b.returned.lastYear)}.` : ''}`;
+    }
+    if (b.streak >= 3) return ` Here ${b.streak <= 20 ? word(b.streak).toLowerCase() : b.streak} days running.`;
+    return null;
+  }
+
+  /** "That makes 100 different birds", with a burst of confetti the first time it is seen on this device. */
+  function milestoneNote(house, day, isToday) {
+    if (!day.milestone) return null;
+    const key = `flock-milestone-${house.id}-${day.milestone}`;
+    let fresh = false;
+    try { fresh = isToday && !localStorage.getItem(key); if (fresh) localStorage.setItem(key, day.date); } catch { /* no storage: no confetti */ }
+    if (new URLSearchParams(location.search).get('demo') === 'milestone') fresh = true;
+    const colours = ['#e2574c', '#f0913a', '#f4d03f', '#5cb85c', '#4a90d9', '#8e6bbf', '#e86aa6'];
+    const rnd = (n) => { const x = Math.sin(n * 91.7) * 43758.5453; return x - Math.floor(x); };
+    return h('div', {class: 'milestone'},
+      h('p', null, h('strong', null, `That makes ${day.milestone} different birds at ${house.label}!`)),
+      fresh && motionOn() ? h('div', {class: 'confetti', 'aria-hidden': 'true'}, Array.from({length: 70}, (_, i) =>
+        h('i', {style: `left:${(rnd(i + 1) * 100).toFixed(1)}%;background:${colours[i % colours.length]};--fall:${(2.6 + rnd(i + 30) * 2.2).toFixed(2)}s;--delay:${(rnd(i + 60) * 1.2).toFixed(2)}s;--drift:${((rnd(i + 90) - 0.5) * 12).toFixed(1)}rem;--spin:${Math.round(rnd(i + 120) * 900 - 450)}deg`}))) : null);
+  }
+
+  /**
+   * The shape of the day: a bar for each hour showing how busy the garden was, and
+   * who came in the dark. Hours are on the house's own clock.
+   */
+  function dayRhythm(house, day) {
+    const visits = day.birds.flatMap((b) => b.visits.map((v) => ({bird: b, at: v.startLocal})));
+    if (visits.length < 4) return null;
+    const perHour = Array.from({length: 24}, () => 0);
+    for (const v of visits) perHour[Number(v.at.slice(0, 2))]++;
+    const peak = Math.max(...perHour);
+    const busiest = perHour.indexOf(peak);
+    const hourName = (hr) => (hr === 0 ? 'midnight' : hr === 12 ? 'noon' : `${hr % 12} ${hr < 12 ? 'in the morning' : hr < 18 ? 'in the afternoon' : 'in the evening'}`);
+    const shortHour = (hr) => (hr === 0 ? '12 am' : hr === 12 ? 'noon' : `${hr % 12} ${hr < 12 ? 'am' : 'pm'}`);
+    const mins = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+    const rise = day.sun ? mins(day.sun.riseLocal) : null;
+    const set = day.sun ? mins(day.sun.setLocal) : null;
+    // In the dark: more than half an hour before sunrise or after sunset.
+    const dark = (t) => rise !== null && set !== null && (mins(t) < rise - 30 || mins(t) > set + 30);
+    const night = [];
+    for (const v of visits.filter((x) => dark(x.at)).sort((a, b) => a.at.localeCompare(b.at))) {
+      if (!night.some((n) => n.bird === v.bird)) night.push(v);
+    }
+    const list = (items) => (items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`);
+    return h('section', {class: 'rhythm'},
+      h('h2', {class: 'section-title'}, 'When they came'),
+      h('p', null, `The garden was liveliest around ${hourName(busiest)}.`),
+      h('div', {class: 'hours', 'aria-hidden': 'true'},
+        perHour.map((n, hr) => h('span', {class: `hour${hr === busiest ? ' is-peak' : ''}${rise !== null && (hr * 60 + 30 < rise || hr * 60 + 30 > set) ? ' is-dark' : ''}`},
+          h('i', {style: `height:${n ? Math.max(8, Math.round((n / peak) * 100)) : 0}%`}),
+          hr % 6 === 0 ? h('b', null, shortHour(hr)) : null))),
+      night.length ? h('p', {class: 'in-the-dark'}, h('strong', null, 'While it was dark: '),
+        `${list(night.slice(0, 5).map((n) => `${n.bird.commonName} at ${clock(n.at)}`))}${night.length > 5 ? `, and ${word(night.length - 5).toLowerCase()} more` : ''}.`) : null);
   }
 
   function offlineNote(house, status) {
@@ -499,6 +716,9 @@
               applyMotion();
               render(true);
             }}, motionOn() ? 'Keep them still' : 'Let them move')),
+      h('p', null, kitchen()
+        ? h('a', {href: `${to(house)}?kitchen=0`}, 'Leave the kitchen screen')
+        : h('a', {href: `${to(house)}?kitchen=1`}, 'Open as a kitchen screen'), kitchen() ? '' : ' (big, for a tablet left on the counter).'),
       weather ? h('p', null, h('a', {href: 'https://open-meteo.com/', rel: 'noopener'}, weather.credit || 'Weather data by Open-Meteo.com'), '.') : null,
       Object.values(art).some((a) => a.kind === 'photo') ? h('p', null, 'Bird photographs are from ', h('a', {href: 'https://www.wikipedia.org/', rel: 'noopener'}, 'Wikipedia'), '; each bird\'s page links to its source.') : null));
   }
@@ -595,11 +815,14 @@
           h('p', {class: 'date'}, longDate(day.date)),
           title,
           weatherLine(sky.weather)),
-        perch(shown.birds, isToday ? sky : null)),
+        perch(shown.birds, isToday ? sky : null, timeOfYear(shown.date, Boolean(status?.southern)))),
       h('div', {class: 'wrap'},
         offlineNote(house, status),
         quiet ? h('h2', {class: 'section-title'}, `Here is who came by ${dayName(shown.date, today)}`) : null,
+        milestoneNote(house, shown, isToday),
+        yearBanner(house, today),
         shown.birds.length ? birdList(house, shown.birds) : null,
+        dayRhythm(house, shown),
         h('nav', {class: 'days', 'aria-label': 'Other days'},
           h('h2', {class: 'section-title'}, isToday ? 'Look back' : 'Other days'),
           !isToday ? h('div', {class: 'actions'},
@@ -623,6 +846,65 @@
   }
 
   /** Every bird a house has ever heard, in a list that can be put in three orders. */
+  /** Around the new year, today's page points at the year that has just ended (or is ending). */
+  function yearBanner(house, today) {
+    const md = today.slice(5);
+    const year = md >= '12-26' ? Number(today.slice(0, 4)) : md <= '01-14' ? Number(today.slice(0, 4)) - 1 : null;
+    if (!year) return null;
+    return h('p', {class: 'year-banner'}, h('a', {class: 'button primary', href: to(house, `/year/${year}`)}, `See ${house.label}'s ${year} in birds`));
+  }
+
+  async function yearPage(house, year) {
+    const [review, status] = await Promise.all([
+      feed(`${house.id}/years/${year}.json`),
+      feed('stations.json').then((s) => s.stations.find((x) => x.id === house.id)).catch(() => null),
+    ]);
+    const sky = skyState(house, status, true);
+    document.title = `${house.label}'s ${year} in birds — the flock`;
+    document.body.style.setProperty('--house', houseColour(house));
+    const where = h('span', {class: 'where'}, house.label);
+    const n = (x) => x.toLocaleString('en-CA');
+    const star = (label, bird, words) => bird ? h('a', {class: 'year-star', href: to(house, `/bird/${slugOf(bird)}`)},
+      tile(bird.speciesKey, bird.commonName),
+      h('span', {class: 'roll-words'}, h('span', {class: 'year-label'}, label), h('span', {class: 'roll-name'}, bird.commonName), h('span', {class: 'roll-line'}, words))) : null;
+    const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const top = Math.max(1, ...review.months.map((m) => m.species));
+    const best = review.months.reduce((a, b) => (b.species > a.species ? b : a));
+    const allNew = review.newSpecies === review.species;
+    return [
+      h('header', {class: `${skyClass(sky)} sky-short`, style: sunStyle(sky)},
+        scene(sky),
+        houseTabs(house.id),
+        h('div', {class: 'day-title wrap'},
+          h('p', {class: 'date'}, `The year ${year}`),
+          h('h1', null, `${n(review.species)} different birds visited `, where))),
+      h('div', {class: 'wrap year-page'},
+        h('p', null, h('a', {class: 'button primary', href: to(house)}, 'Back to today')),
+        h('ul', {class: 'year-numbers'},
+          h('li', null, h('strong', null, n(review.daysWithBirds)), ' days with birds'),
+          h('li', null, h('strong', null, n(review.detections)), ' times a bird was heard'),
+          allNew ? null : h('li', null, h('strong', null, n(review.newSpecies)), review.newSpecies === 1 ? ' bird never heard here before' : ' birds never heard here before')),
+        h('h2', {class: 'section-title'}, 'The stars of the year'),
+        h('div', {class: 'year-stars'},
+          star('Most loyal', review.mostLoyal, `Here on ${n(review.mostLoyal?.days ?? 0)} days`),
+          review.longestStreak && review.longestStreak.speciesKey !== review.mostLoyal?.speciesKey ? star('Longest run', review.longestStreak, `${n(review.longestStreak.streak)} days in a row`) : null,
+          star('Rarest visitor', review.rarest, review.rarest?.days === 1 ? `Just once, on ${monthDay(review.rarest.date)}` : `Only ${word(review.rarest?.days ?? 0).toLowerCase()} days all year`)),
+        h('p', {class: 'year-busiest'}, 'The busiest day was ',
+          h('a', {href: to(house, `/${review.busiestDay.date}`)}, monthDay(review.busiestDay.date)), `, with ${word(review.busiestDay.species).toLowerCase()} different birds.`),
+        h('h2', {class: 'section-title'}, 'Month by month'),
+        h('p', null, `${parseDate(`${year}-${String(best.month).padStart(2, '0')}-01`).toLocaleDateString('en-CA', {month: 'long'})} brought the most kinds of bird: ${best.species}.`),
+        h('div', {class: 'months', 'aria-hidden': 'true'}, review.months.map((m) => h('span', {class: `hour${m === best ? ' is-peak' : ''}`},
+          h('i', {style: `height:${m.species ? Math.max(8, Math.round((m.species / top) * 100)) : 0}%`}), h('b', null, MONTHS[m.month - 1])))),
+        !allNew && review.newcomers.length ? [
+          h('h2', {class: 'section-title'}, 'New faces'),
+          h('ul', {class: 'roll'}, review.newcomers.map((b) => h('li', null, h('a', {class: 'roll-bird', href: to(house, `/bird/${slugOf(b)}`)},
+            tile(b.speciesKey, b.commonName),
+            h('span', {class: 'roll-words'}, h('span', {class: 'roll-name'}, b.commonName), h('span', {class: 'roll-line'}, `First heard on ${monthDay(b.date)}`))))))] : null,
+        h('p', {class: 'all-birds'}, h('a', {class: 'button', href: to(house, '/birds')}, `See every bird that has visited ${house.label}`))),
+      footer(house, null, null),
+    ];
+  }
+
   async function allBirdsPage(house) {
     const [list, status] = await Promise.all([
       feed(`${house.id}/birds.json`),
@@ -666,7 +948,8 @@
           h('p', {class: 'date'}, `Listening since ${parseDate(first).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'})}`),
           h('h1', null, `${list.count} ${list.count === 1 ? 'bird has' : 'birds have'} visited `, where))),
       h('div', {class: 'wrap roll-page'},
-        h('p', null, h('a', {class: 'button primary', href: to(house)}, 'Back to today')),
+        h('p', {class: 'actions'}, h('a', {class: 'button primary', href: to(house)}, 'Back to today'),
+          (list.years ?? []).slice(0, 3).map((y) => h('a', {class: 'button', href: to(house, `/year/${y.year}`)}, `The year ${y.year}`))),
         h('div', {class: 'sort', role: 'group', 'aria-label': 'Put the list in order'},
           h('span', {class: 'sort-label'}, 'Show'), buttons),
         roll),
@@ -680,6 +963,9 @@
       feed('stations.json').then((s) => s.stations.find((x) => x.id === house.id)).catch(() => null),
       feed(`${house.id}/today.json`).catch(() => null),
     ]);
+    // A clean recording from xeno-canto, when the site has them.
+    references ??= await feed('references.json').then((r) => r.references || {}).catch(() => ({}));
+    const reference = references[slug];
     const here = species.houses?.[house.id];
     const today = status?.today ?? here?.days?.[0]?.date;
     const wiki = species.wikipedia;
@@ -699,7 +985,11 @@
               h('h1', null, species.commonName),
               h('p', {class: 'latin'}, species.scientificName),
               wiki?.description ? h('p', {class: 'kind'}, wiki.description) : null,
-              heardToday ? h('div', {class: 'actions'}, hearButton(heardToday)) : null),
+              heardToday || reference ? h('div', {class: 'actions'},
+                heardToday ? hearButton(heardToday, reference ? {label: 'Hear it in the garden'} : {}) : null,
+                reference ? hearButton({commonName: species.commonName, clip: {audioUrl: reference.audioUrl}}, {label: `Hear a clear ${reference.kind}`, plain: Boolean(heardToday)}) : null) : null,
+              reference ? h('p', {class: 'credit'}, 'Clear recording by ', h('a', {href: reference.pageUrl, rel: 'noopener'}, reference.recordist), ', from xeno-canto (',
+                h('a', {href: reference.licenceUrl, rel: 'noopener license'}, 'licence'), ').') : null),
             pic?.kind === 'photo' ? h('img', {class: 'bird-portrait is-photo', src: pic.url, alt: `${species.commonName}, photograph`})
               : pic ? h('img', {class: 'bird-portrait', src: pic.url, alt: `${species.commonName}, illustration`, width: 512, height: 512}) : null))),
       h('article', {class: 'bird-page wrap'},
@@ -793,8 +1083,9 @@
    * A bird arrives: it flies in from off the side of the page and lands on its spot.
    * @param {HTMLElement} root the .perch
    * @param {HTMLElement} bird the .perch-bird, already in its place
+   * @param {boolean} [brisk] a quicker flight, for when the whole branch arrives at once
    */
-  function flyIn(root, bird) {
+  function flyIn(root, bird, brisk) {
     const rig = bird.querySelector('.rig');
     const pic = art[bird.dataset.key];
     if (!rig || !pic || calmNow()) return;
@@ -806,7 +1097,7 @@
     const fromX = faceLeft ? box.right + spot.width : box.left - spot.width * 1.5;
     const dx = fromX - (spot.left + spot.width / 2);
     const dy = -Math.min(260, Math.max(120, box.width * 0.22));
-    const ms = Math.min(2600, 1100 + Math.abs(dx) * 1.4);
+    const ms = Math.min(2600, 1100 + Math.abs(dx) * 1.4) * (brisk ? 0.6 : 1);
     const land = () => {
       bird.classList.remove('is-arriving');
       const m = MOVES.hop(1);
@@ -912,8 +1203,101 @@
     };
   }
 
+  /** A bird leaves the branch: the reverse of flying in. Its place stays empty until flyIn brings it back. */
+  function flyOut(root, bird, carrying) {
+    const rig = bird.querySelector('.rig');
+    const pic = art[bird.dataset.key];
+    if (!rig || !pic || calmNow() || bird.classList.contains('is-arriving')) return Promise.resolve(false);
+    const faceLeft = bird.classList.contains('faces-left');
+    const box = root.getBoundingClientRect();
+    const spot = rig.getBoundingClientRect();
+    const dx = (faceLeft ? box.left - spot.width * 1.5 : box.right + spot.width) - (spot.left + spot.width / 2);
+    const dy = -Math.min(300, Math.max(140, box.width * 0.25));
+    bird.classList.add('is-arriving');
+    if (!pic.poses?.flyUp) return Promise.resolve(true);
+    const sprite = flyer(pic.poses, spot.height * 0.95, faceLeft, beatFor(bird.dataset.key));
+    if (carrying) sprite.append(carrying);
+    sprite.style.left = `${spot.left + spot.width / 2 - box.left}px`;
+    sprite.style.top = `${spot.top + spot.height * 0.5 - box.top}px`;
+    root.append(sprite);
+    return sprite.animate([{transform: 'translate(0, 0)'}, {transform: `translate(${dx * 0.15}px, ${dy * 0.5}px)`, offset: 0.25, easing: 'ease-in'}, {transform: `translate(${dx}px, ${dy}px)`}],
+      {duration: Math.min(2400, 1000 + Math.abs(dx) * 1.3), easing: 'cubic-bezier(0.4, 0, 0.7, 0.6)'}).finished.catch(() => {}).then(() => { sprite.remove(); return true; });
+  }
+
+  // ---- Easter eggs ------------------------------------------------------------------
+  // Small surprises. None of them carries information, and none runs with movement off.
+
+  const CORVID = /\b(crow|raven|magpie|jay|nutcracker)\b/i;
+  /** Three quick taps on a crow: it takes off with something shiny, and comes back later without it. */
+  function crowHeist(root, bird) {
+    if (calmNow() || bird.classList.contains('is-arriving') || bird.classList.contains('is-asleep')) return;
+    const loot = svg('svg', {class: 'loot', viewBox: '0 0 24 24'}, svg('path', {d: 'M12 1 l2.6 7.2 l7.4 0.4 l-5.8 4.6 l2 7.3 l-6.2 -4.2 l-6.2 4.2 l2 -7.3 l-5.8 -4.6 l7.4 -0.4 z'}));
+    // The shiny thing is the sun or moon's own glint: it dims while the crow has it.
+    const orb = document.querySelector('.sky .orb');
+    orb?.classList.add('is-robbed');
+    flyOut(root, bird, loot).then((left) => {
+      if (!left) return orb?.classList.remove('is-robbed');
+      setTimeout(() => { orb?.classList.remove('is-robbed'); if (bird.isConnected) flyIn(root, bird); }, 6500);
+    });
+  }
+
+  /** Very occasionally a cat's tail comes up behind the hill, and every bird that is awake clears off until it has gone. */
+  function catVisit(root) {
+    const sky = root.closest('.sky');
+    if (!sky || calmNow() || sky.querySelector('.cat-tail')) return;
+    const tail = svg('svg', {class: 'cat-tail', viewBox: '0 0 60 140'}, svg('path', {d: 'M30 140 C 26 100, 14 80, 20 50 C 24 28, 44 26, 44 10'}));
+    sky.append(tail);
+    const birds = [...root.querySelectorAll('.perch-bird:not(.is-asleep)')].filter((b) => b.offsetParent);
+    birds.forEach((b, i) => setTimeout(() => flyOut(root, b), 500 + i * 140));
+    setTimeout(() => tail.classList.add('is-leaving'), 7000);
+    setTimeout(() => { tail.remove(); birds.forEach((b, i) => setTimeout(() => { if (b.isConnected) flyIn(root, b); }, i * 600)); }, 8600);
+  }
+
+  /** In heavy rain one bird has had the sense to bring an umbrella. */
+  function umbrella(root) {
+    const bird = [...root.querySelectorAll('.perch-bird')].filter((b) => b.offsetParent)[1] ?? root.querySelector('.perch-bird');
+    const rig = bird?.querySelector('.rig');
+    const shown = bird?.querySelector('.pose-asleep') || bird?.querySelector('.pose-perched');
+    if (!rig || !shown) return;
+    headOf(shown.currentSrc || shown.src).then((head) => {
+      if (!rig.isConnected || rig.querySelector('.umbrella')) return;
+      const at = head ?? {x: 0.5, y: 0.12, w: 0.25};
+      const x = bird.classList.contains('faces-left') ? 1 - at.x : at.x;
+      rig.append(svg('svg', {class: 'umbrella', viewBox: '0 0 60 60', style: `left:${(x * 100).toFixed(1)}%;top:${(at.y * 100).toFixed(1)}%;width:${Math.max(34, at.w * 260).toFixed(0)}%`},
+        svg('path', {class: 'brolly-top', d: 'M2 30 Q30 -6 58 30 Q51 24 44 30 Q37 24 30 30 Q23 24 16 30 Q9 24 2 30 Z'}),
+        svg('path', {class: 'brolly-stick', d: 'M30 28 V52 q0 5 -5 5'})));
+    });
+  }
+
+  /** Owls turn their head towards the pointer. With no pointer (a tablet) they simply look about now and then. */
+  let stopWatching = () => {};
+  function watchfulOwls(root) {
+    stopWatching();
+    const owls = [...root.querySelectorAll('.perch-bird')].filter((b) => b.querySelector('.pose-look'));
+    if (!owls.length) return;
+    const look = (owl, side) => { owl.classList.toggle('looks-left', side < 0); owl.classList.toggle('looks-right', side > 0); };
+    const onMove = (e) => {
+      for (const owl of owls) {
+        const r = owl.getBoundingClientRect();
+        const dx = e.clientX - (r.left + r.width / 2);
+        // The drawings are of a bird facing right; a bird flipped to face left has its drawings flipped too.
+        const side = Math.abs(dx) < r.width * 0.7 ? 0 : Math.sign(dx) * (owl.classList.contains('faces-left') ? -1 : 1);
+        look(owl, side);
+      }
+    };
+    const idle = setInterval(() => {
+      if (document.hidden || matchMedia('(hover: hover)').matches) return;
+      const owl = pick(owls);
+      look(owl, pick([-1, 1]));
+      setTimeout(() => look(owl, 0), 2200);
+    }, 9000);
+    addEventListener('pointermove', onMove, {passive: true});
+    stopWatching = () => { removeEventListener('pointermove', onMove); clearInterval(idle); stopWatching = () => {}; };
+  }
+
   /** Which birds were on which branch at the last look, so a newcomer can be flown in. */
   let lastPerch = {page: '', keys: new Set()};
+  let flownIn = false;
 
   /** After each render: start the fidgeting, and fly in any bird that was not there a moment ago. */
   function wakeBirds(pageKey, quiet) {
@@ -921,15 +1305,29 @@
     const birds = root ? [...root.querySelectorAll('.perch-bird')] : [];
     const keys = new Set(birds.map((b) => b.dataset.key));
     const demo = new URLSearchParams(location.search).get('demo') === 'arrive' && quiet !== true;
+    // Opening today's page: everyone who is awake flies in, quickly, one after another. Once per
+    // visit to the site, so moving between pages does not replay it every time.
+    const entrance = !demo && quiet !== true && !flownIn && root?.dataset.today === '1' && !calmNow();
+    if (entrance) flownIn = true;
     const arrivals = demo ? birds
+      : entrance ? birds.filter((b) => !b.classList.contains('is-asleep'))
       : quiet === true && lastPerch.page === pageKey ? birds.filter((b) => !lastPerch.keys.has(b.dataset.key)) : [];
     lastPerch = {page: pageKey, keys};
     startBirds(root);
+    stopWatching();
+    if (root) watchfulOwls(root);
+    if (root?.classList.contains('holiday-lights')) dressBirds(root);
+    const egg = new URLSearchParams(location.search).get('egg');
+    if (root && (egg === 'umbrella' || (root.classList.contains('is-wet') && /heavy|thunder/i.test(root.dataset.weather || '')))) umbrella(root);
+    // The cat: about one visit in forty to today's page, half a minute in. Never at night, when the birds are asleep.
+    if (root && quiet !== true && !root.classList.contains('is-night') && root.dataset.today === '1' && (egg === 'cat' || Math.random() < 0.025)) {
+      setTimeout(() => { if (root.isConnected) catVisit(root); }, egg === 'cat' ? 2500 : 30000);
+    }
     if (!root || calmNow()) return;
-    if (demo) root.classList.add('is-demo');
+    if (demo || entrance) root.classList.add('is-demo');
     arrivals.filter((b) => b.offsetParent).forEach((b, i) => {
       b.classList.add('is-arriving');
-      setTimeout(() => { if (b.isConnected) flyIn(root, b); }, (demo ? 900 : 300) + i * (demo ? 1300 : 700));
+      setTimeout(() => { if (b.isConnected) flyIn(root, b, entrance); }, (demo ? 900 : entrance ? 150 : 300) + i * (demo ? 1300 : entrance ? 260 : 700));
     });
   }
 
@@ -962,6 +1360,7 @@
       if (!house) page = await housesPage();
       else if (rest[0] === 'bird' && /^[a-z0-9-]+$/.test(rest[1] || '')) page = await birdPage(house, rest[1]);
       else if (rest[0] === 'birds') page = await allBirdsPage(house);
+      else if (rest[0] === 'year' && /^\d{4}$/.test(rest[1] || '')) page = await yearPage(house, rest[1]);
       else if (/^\d{4}-\d{2}-\d{2}$/.test(rest[0] || '')) page = await dayPage(house, rest[0]);
       else { page = await dayPage(house, null); isToday = true; }
       const keepScroll = quiet === true ? window.scrollY : null;
@@ -973,7 +1372,10 @@
       for (const sky of app.querySelectorAll('.sky')) skyWatcher?.observe(sky);
       if (keepScroll !== null) window.scrollTo({top: keepScroll, behavior: 'instant'});
       if (!house) isToday = true;
-      if (isToday) refreshTimer = setTimeout(function again() { if (!audio) render(true); else refreshTimer = setTimeout(again, REFRESH_MS); }, REFRESH_MS);
+      // A kitchen screen stays on today's page and looks again every five minutes.
+      const every = kitchen() ? Math.min(REFRESH_MS, 5 * 60 * 1000) : REFRESH_MS;
+      if (isToday) refreshTimer = setTimeout(function again() { if (!audio) render(true); else refreshTimer = setTimeout(again, every); }, every);
+      else if (kitchen()) refreshTimer = setTimeout(() => { history.replaceState(null, '', to(house ?? stations[0])); render(); }, 3 * 60 * 1000);
       if (location.hash && quiet !== true) document.getElementById(location.hash.slice(1))?.scrollIntoView();
     } catch (err) {
       console.error(err);
@@ -1008,12 +1410,23 @@
     setTimeout(light, 900);
   }
 
+  let taps = 0, tapBird = null, tapTimer = null;
   // Same-site links change the page without a full reload.
   document.addEventListener('click', (e) => {
     const perched = e.target.closest?.('.perch-bird');
     if (perched && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
       e.preventDefault();
-      pickBird(perched.getAttribute('href').slice(1));
+      const id = perched.getAttribute('href').slice(1);
+      // A crow waits a moment before showing its card, in case it is being tapped three times.
+      if (CORVID.test(perched.dataset.name || '') && !calmNow()) {
+        taps = tapBird === perched ? taps + 1 : 1;
+        tapBird = perched;
+        clearTimeout(tapTimer);
+        if (taps >= 3) { taps = 0; crowHeist(perched.closest('.perch'), perched); return; }
+        tapTimer = setTimeout(() => { taps = 0; pickBird(id); }, 420);
+        return;
+      }
+      pickBird(id);
       return;
     }
     const a = e.target.closest?.('a[href]');

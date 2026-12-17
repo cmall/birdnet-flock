@@ -761,3 +761,101 @@ h1:focus { outline: none; }
 
 /* A photograph instead of a cut-out drawing (the Wikipedia picture source). */
 .bird-portrait.is-photo { aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--r-l); margin: 0 0 var(--s-5); animation: none; }
+
+/* ---- stories about a bird, the shape of the day, the year -------------------- */
+.bird .story { display: block; margin-top: 0.15rem; color: var(--ink); font-weight: 700; }
+.milestone { position: relative; margin-top: var(--s-4); padding: var(--s-3) var(--s-4); border-radius: var(--r-card, 1.25rem); background: #fff6cf; border: 2px solid #f1d463; font-size: var(--t-large, 1.25rem); }
+.confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+.confetti i { position: absolute; top: -1.2rem; width: 0.6rem; height: 0.95rem; border-radius: 0.12rem; opacity: 0; }
+.year-banner { margin-top: var(--s-4); }
+
+.rhythm p { max-width: 60ch; }
+.hours, .months { display: flex; align-items: flex-end; gap: 3px; height: 6.5rem; margin-top: var(--s-3); padding-bottom: 1.6rem; max-width: 44rem; }
+.hours .hour, .months .hour { position: relative; flex: 1 1 0; height: 100%; display: flex; align-items: flex-end; border-radius: 0.3rem 0.3rem 0 0; background: #e6edf4; }
+.hours .hour.is-dark { background: #cfd8e6; }
+.hour i { display: block; width: 100%; border-radius: 0.3rem 0.3rem 0 0; background: color-mix(in srgb, var(--house) 45%, #ffffff); }
+.hour.is-peak i { background: var(--house); }
+.hour b { position: absolute; top: calc(100% + 0.3rem); left: 0; font-size: var(--t-small); font-weight: 700; color: var(--ink-soft); white-space: nowrap; }
+.months .hour b { left: 50%; translate: -50% 0; }
+.in-the-dark { margin-top: var(--s-3); }
+
+.year-numbers { list-style: none; padding: 0; margin-top: var(--s-4); display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.year-numbers li { padding: var(--s-4); border-radius: var(--r-card, 1.25rem); background: var(--card, #fff); box-shadow: var(--shadow-card, 0 2px 0 rgba(22, 35, 58, 0.08)); color: var(--ink-soft); }
+.year-numbers strong { display: block; font-family: var(--font-display); font-size: clamp(2rem, 6vw, 3rem); line-height: 1.05; color: var(--house); }
+.year-stars { display: grid; gap: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); margin-top: var(--s-3); }
+.year-star { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-3); border-radius: var(--r-card, 1.25rem); background: var(--card, #fff); box-shadow: var(--shadow-card, 0 2px 0 rgba(22, 35, 58, 0.08)); color: inherit; text-decoration: none; min-height: 6rem; }
+.year-star .tile { flex: 0 0 5rem; width: 5rem; }
+.year-label { display: block; font-size: var(--t-small); font-weight: 700; color: var(--house); }
+.year-busiest { margin-top: var(--s-4); font-size: var(--t-large, 1.2rem); }
+.year-page .roll { margin-top: var(--s-3); }
+@media (prefers-reduced-motion: no-preference) {
+  .confetti i { animation: confetti var(--fall, 3s) cubic-bezier(0.2, 0.6, 0.4, 1) var(--delay, 0s) 1 both; }
+  @keyframes confetti { 0% { opacity: 1; transform: translate(0, 0) rotate(0deg); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--drift, 0), 105vh) rotate(var(--spin, 360deg)); } }
+}
+
+/* ---- the branch through the year, and holidays -------------------------------- */
+.leaf-season { transform-origin: left center; }
+.bud { position: absolute; width: 0.42rem; height: 0.55rem; border-radius: 50% 50% 45% 45%; background: #8cc66a; }
+.blossom { position: absolute; width: 1.15rem; fill: #ffd3e2; }
+.blossom circle { fill: #f6c445; }
+.falling-leaf { position: absolute; top: 60%; width: 0.9rem; height: 0.55rem; border-radius: 60% 10% 60% 10%; background: var(--leaf, #d9772b); opacity: 0; }
+.branch.season-winter { background: linear-gradient(#7a4d2c, #5f3a1d); }
+
+.fairy-lights { position: absolute; left: 0; right: 0.6rem; top: 62%; height: 1.4rem; display: flex; justify-content: space-between; padding-inline: 1.5%; border-top: 1.5px solid rgba(30, 40, 30, 0.55); border-radius: 0 0 50% 50% / 0 0 100% 100%; }
+.fairy-lights i { width: 0.5rem; height: 0.72rem; margin-top: calc(0.1rem + 0.55rem * sin(calc(var(--i) / 17 * 180deg))); border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--c); box-shadow: 0 0 0.5rem 0.1rem color-mix(in srgb, var(--c) 70%, transparent); }
+.hat { position: absolute; translate: -46% -72%; rotate: -8deg; pointer-events: none; height: auto; }
+.hat.faces-left { scale: -1 1; translate: -54% -72%; rotate: 8deg; }
+.hat-red { fill: #d8342c; }
+.hat-white { fill: #fff; }
+.perch-bird.is-arriving .hat, .perch-bird.is-hovering .hat { opacity: 0; }
+
+.pumpkin { position: absolute; bottom: 78%; width: 2.4rem; fill: #ee8a1f; }
+.pumpkin .rib { fill: #f59c33; }
+.pumpkin .stalk { fill: #4f7f3a; }
+.pumpkin .face { fill: #3a2206; }
+.pumpkin-a { right: 3%; }
+.pumpkin-b { right: calc(3% + 2.5rem); width: 1.6rem; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fairy-lights i { animation: twinkle-light 2.4s ease-in-out infinite; animation-delay: calc(var(--i) * -0.37s); }
+  @keyframes twinkle-light { 50% { opacity: 0.45; box-shadow: none; } }
+  .falling-leaf { animation: leaf-fall 9s ease-in infinite; animation-delay: var(--late, 0s); }
+  @keyframes leaf-fall { 0%, 55% { opacity: 0; transform: translate(0, 0) rotate(0deg); } 60% { opacity: 1; } 100% { opacity: 0; transform: translate(-2.5rem, 5.5rem) rotate(-260deg); } }
+  .pumpkin .face { animation: flicker 1.7s steps(3, end) infinite; }
+  @keyframes flicker { 0% { fill: #ffd34d; } 40% { fill: #ffb52e; } 70% { fill: #ffe27a; } 100% { fill: #ffc640; } }
+}
+.pumpkin .face { fill: #ffd34d; }
+
+/* ---- kitchen screen: big, hands-off -------------------------------------------- */
+.is-kitchen { font-size: 118%; }
+.is-kitchen .days .day-cards, .is-kitchen .days .section-title, .is-kitchen .all-birds, .is-kitchen .bird .actions .button:not(.hear), .is-kitchen .foot p:not(:first-child):not(:has(a[href*="kitchen"])) { display: none; }
+@supports (width: 1cqw) {
+  .is-kitchen .perch-birds { --perch: min(9rem, 15rem / var(--max6, 1), (100cqw - 2rem - (var(--n6, 6) - 1) * var(--gap)) / var(--sum6, 6)); }
+}
+.is-kitchen .birds { grid-template-columns: repeat(auto-fill, minmax(21rem, 1fr)); }
+.is-kitchen a:not(.button):not([href*="kitchen"]):not(.house-tab) { pointer-events: none; text-decoration: none; }
+
+/* ---- an owl's head, and the Easter eggs ---------------------------------------- */
+.perch-bird .pose-look { position: absolute; left: 0; top: 0; margin: 0; opacity: 0; }
+.perch-bird.looks-left .pose-look-left, .perch-bird.looks-right .pose-look-right { opacity: 1; }
+.perch-bird.looks-left .pose-perched, .perch-bird.looks-right .pose-perched { opacity: 0; }
+.perch-bird.is-arriving .pose-look, .perch-bird.is-hovering .pose-look { opacity: 0 !important; }
+
+.loot { position: absolute; left: 36%; top: 0.35rem; width: 0.95rem; fill: #ffd84d; stroke: #fff; stroke-width: 1; }
+.orb.is-robbed { opacity: 0.45 !important; box-shadow: none !important; transition: opacity 0.4s; }
+.cat-tail { position: absolute; right: 9%; bottom: -0.5rem; width: 3.4rem; z-index: 0; fill: none; stroke: #2b2622; stroke-width: 9; stroke-linecap: round; transform-origin: 50% 100%; translate: 0 100%; }
+.umbrella { position: absolute; translate: -50% -78%; rotate: 6deg; pointer-events: none; height: auto; }
+.brolly-top { fill: #e2574c; stroke: #b63a31; stroke-width: 1.2; }
+.brolly-stick { fill: none; stroke: #3a2c22; stroke-width: 2.4; stroke-linecap: round; }
+.perch-bird.is-arriving .umbrella, .perch-bird.is-hovering .umbrella { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .loot { animation: glint 0.5s ease-in-out infinite alternate; }
+  @keyframes glint { to { scale: 1.25; fill: #fff3b0; } }
+  .cat-tail { animation: tail-up 1.1s cubic-bezier(0.2, 0.8, 0.3, 1) both, tail-swish 1.6s ease-in-out 1.1s infinite alternate; }
+  .cat-tail.is-leaving { animation: tail-down 1.2s ease-in both; }
+  @keyframes tail-up { from { translate: 0 100%; } to { translate: 0 8%; } }
+  @keyframes tail-swish { from { translate: 0 8%; rotate: -9deg; } to { translate: 0 8%; rotate: 11deg; } }
+  @keyframes tail-down { from { translate: 0 8%; } to { translate: 0 105%; } }
+}
+
+.perch-bird.is-arriving:hover::after, .perch-bird.is-arriving:focus-visible::after { opacity: 0; }

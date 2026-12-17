@@ -1,5 +1,6 @@
 /**
- * Extra poses for the family site's birds (asleep, and the two ends of a wingbeat).
+ * Extra poses for the family site's birds: asleep, the two ends of a wingbeat, and
+ * for owls the head turned to either side.
  *
  * They come from two places, merged per bird:
  *   - the illustration API, when its entries carry `image.poses`
@@ -14,7 +15,9 @@ import path from 'node:path';
 import {promises as fs} from 'node:fs';
 import {readJson} from '../util/json-file.js';
 
-const NAMES = ['asleep', 'flyUp', 'flyDown'];
+const NAMES = ['asleep', 'lookLeft', 'lookRight', 'flyUp', 'flyDown'];
+// Drawn in the perched drawing's own frame, so they swap in place.
+const IN_FRAME = new Set(['asleep', 'lookLeft', 'lookRight']);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const FILE = /^[a-z0-9][a-z0-9.-]*\.(webp|png)$/;
 
@@ -24,7 +27,7 @@ const FILE = /^[a-z0-9][a-z0-9.-]*\.(webp|png)$/;
  * @property {number} [ratio]  flight poses: height / width of the trimmed drawing
  * @property {number} [bodyY]  flight poses: the body line, as a fraction of the height
  */
-/** @typedef {{asleep?: Pose, flyUp?: Pose, flyDown?: Pose}} Poses */
+/** @typedef {{asleep?: Pose, lookLeft?: Pose, lookRight?: Pose, flyUp?: Pose, flyDown?: Pose}} Poses */
 
 const fraction = (/** @type {any} */ v, /** @type {number} */ lo, /** @type {number} */ hi) => (Number.isFinite(v) && v >= lo && v <= hi ? Number(v) : undefined);
 
@@ -41,8 +44,8 @@ export function cleanPoses(raw) {
   for (const name of NAMES) {
     const p = raw[name];
     if (!p || typeof p.url !== 'string' || !/^(https?:\/\/|\/)/.test(p.url)) continue;
-    if (name === 'asleep') {
-      out.asleep = {url: p.url};
+    if (IN_FRAME.has(name)) {
+      /** @type {any} */ (out)[name] = {url: p.url};
       continue;
     }
     const ratio = fraction(p.ratio, 0.2, 3);
@@ -53,6 +56,11 @@ export function cleanPoses(raw) {
   if (!out.flyUp || !out.flyDown) {
     delete out.flyUp;
     delete out.flyDown;
+  }
+  // Looking one way without the other would only ever follow half the room.
+  if (!out.lookLeft || !out.lookRight) {
+    delete out.lookLeft;
+    delete out.lookRight;
   }
   return Object.keys(out).length ? out : null;
 }

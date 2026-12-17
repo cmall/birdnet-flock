@@ -19,6 +19,8 @@ import {createClipCopier} from './clips.js';
 import {createFeedWriter} from './feeds.js';
 import {loadIllustrations} from './illustrations.js';
 import {publishLocalPoses} from './poses.js';
+import {loadReferenceSongs} from './xeno-canto.js';
+import {speciesSlug} from './feeds.js';
 import {loadWeather} from './weather.js';
 import {bodyLengthLookup} from './body-lengths.js';
 import {zonedToUtc, localDate, addDays} from './time.js';
@@ -228,6 +230,11 @@ export async function runCollect(deps, opts = {}) {
       illustrations[speciesKey] = {...pic, poses: {...pic.poses, ...local.poses}};
     }
     await feeds.writeIllustrations(illustrations, now);
+    // Reference recordings, when a xeno-canto key is set: one small file the bird pages read.
+    if (cc.xenoCantoKey) {
+      const songs = await loadReferenceSongs({apiKey: cc.xenoCantoKey, cacheFile: cc.referenceSongsCacheFile, species: allSpecies, fetchImpl, userAgent: cc.userAgent, now, logger});
+      await feeds.writeReferences(Object.fromEntries(Object.entries(songs).map(([sciName, r]) => [speciesSlug(sciName), r])), now);
+    }
 
     return {
       stations: results,

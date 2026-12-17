@@ -23,6 +23,11 @@ import {mapIllustrations} from '../collector/illustrations.js';
 import {measure} from '../assets/pose-prepare.js';
 
 export const POSE_FILES = /** @type {const} */ ({asleep: 'asleep.webp', flyUp: 'fly-up.webp', flyDown: 'fly-down.webp'});
+/** Owls also get their head turned each way, so they can watch whoever is looking at them. */
+export const OWL_POSE_FILES = /** @type {const} */ ({lookLeft: 'look-left.webp', lookRight: 'look-right.webp'});
+const ALL_FILES = {...POSE_FILES, ...OWL_POSE_FILES};
+/** @param {string} commonName */
+export const posesFor = (commonName) => /** @type {(keyof typeof ALL_FILES)[]} */ ([...Object.keys(POSE_FILES), ...(/\bowl\b/i.test(commonName) ? Object.keys(OWL_POSE_FILES) : [])]);
 
 const KEEP =
   'This is the same individual bird as in the reference image, redrawn in a new pose. Keep exactly the same drawing style, ' +
@@ -41,6 +46,12 @@ const POSE_TEXT = {
   flyDown:
     'New pose: in flight, seen from the side, wings fully lowered below the body at the bottom of a wingbeat, tail spread a little, ' +
     'legs tucked back against the body, body level.',
+  lookLeft:
+    'New pose: the body, wings, tail, legs and feet stay exactly as in the reference, in the same place. Only the head changes: ' +
+    'it is turned to look towards the LEFT edge of the picture, eyes open and looking that way.',
+  lookRight:
+    'New pose: the body, wings, tail, legs and feet stay exactly as in the reference, in the same place. Only the head changes: ' +
+    'it is turned to look towards the RIGHT edge of the picture, eyes open and looking that way.',
 };
 
 /** @param {string} commonName @param {keyof typeof POSE_TEXT} pose */
@@ -63,7 +74,7 @@ export function checkPose(pose, box, ref, size, strategy) {
   if (!box || !ref) return 'the drawing is empty';
   if (box.w < size * 0.25 || box.h < size * 0.2) return 'the bird is far too small';
   if (box.x0 <= 1 || box.y0 <= 1 || box.x0 + box.w >= size - 1 || box.y0 + box.h >= size - 1) return 'the bird runs off the edge of the picture';
-  if (pose === 'asleep') {
+  if (pose === 'asleep' || pose === 'lookLeft' || pose === 'lookRight') {
     const feet = box.y0 + box.h, refFeet = ref.y0 + ref.h;
     if (Math.abs(feet - refFeet) > size * 0.035) return 'the sleeping bird does not stand where the perched one stands';
     if (box.h < ref.h * 0.6 || box.h > ref.h * 1.15) return 'the sleeping bird is not the same size as the perched one';
@@ -121,15 +132,16 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
   /** @type {Record<string, any>} */
   const manifest = (await readJson(manifestFile, {})) ?? {};
   const wanted = options.species?.length ? new Set(options.species) : null;
-  /** @type {{speciesKey: string, commonName: string, url: string, poses: (keyof typeof POSE_FILES)[]}[]} */
+  /** @type {{speciesKey: string, commonName: string, url: string, poses: (keyof typeof ALL_FILES)[]}[]} */
   const jobs = [];
   for (const [speciesKey, pic] of Object.entries(drawings)) {
     if (wanted && !wanted.has(speciesKey)) continue;
     const have = manifest[speciesKey];
     // A bird that has been redrawn since its poses were made needs them made again.
     const current = have && have.source === pic.url && !options.force;
-    const missing = /** @type {(keyof typeof POSE_FILES)[]} */ (Object.keys(POSE_FILES)).filter((p) => !current || !have[p]);
-    if (missing.length) jobs.push({speciesKey, commonName: names.get(speciesKey) || speciesKey.replace(/-/g, ' '), url: pic.url, poses: missing});
+    const commonName = names.get(speciesKey) || speciesKey.replace(/-/g, ' ');
+    const missing = posesFor(commonName).filter((p) => !current || !have[p]);
+    if (missing.length) jobs.push({speciesKey, commonName, url: pic.url, poses: missing});
   }
   if (options.limit) jobs.length = Math.min(jobs.length, options.limit);
   const images = jobs.reduce((n, j) => n + j.poses.length, 0);
@@ -158,7 +170,7 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
   const save = () => (writing = writing.then(() => writeJson(manifestFile, manifest)));
   let next = 0;
 
-  const drawOne = async (/** @type {typeof jobs[number]} */ job, /** @type {keyof typeof POSE_FILES} */ pose, /** @type {Buffer} */ reference, /** @type {any} */ refBox) => {
+  const drawOne = async (/** @type {typeof jobs[number]} */ job, /** @type {keyof typeof ALL_FILES} */ pose, /** @type {Buffer} */ reference, /** @type {any} */ refBox) => {
     let reason = '';
     for (let attempt = 1; attempt <= 2; attempt++) {
       let out;
@@ -181,8 +193,8 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
       if (!fail) {
         const ready = await preparePose(cut.buffer, pose);
         await fs.mkdir(path.join(cc.posesDir, job.speciesKey), {recursive: true});
-        await fs.writeFile(path.join(cc.posesDir, job.speciesKey, POSE_FILES[pose]), ready.buffer);
-        return {file: POSE_FILES[pose], ...(ready.ratio ? {ratio: ready.ratio, bodyY: ready.bodyY} : {})};
+        await fs.writeFile(path.join(cc.posesDir, job.speciesKey, ALL_FILES[pose]), ready.buffer);
+        return {file: ALL_FILES[pose], ...(ready.ratio ? {ratio: ready.ratio, bodyY: ready.bodyY} : {})};
       }
       reason = fail;
       logger?.info('pose rejected', {speciesKey: job.speciesKey, pose, attempt, reason});

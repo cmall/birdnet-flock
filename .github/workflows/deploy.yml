@@ -66,6 +66,6 @@ jobs:
               --exclude 'node_modules/' --exclude 'data/' --exclude '.env' --exclude '.git/' \
               --exclude '.bird-feeds/' --exclude '.bird-assets/' --exclude '.DS_Store' \
               ./ "$user@$HOST:$folder/"
-            ssh "$user@$HOST" "set -e; cd '$folder'; npm install --omit=dev --no-audit --no-fund; ${webroot:+cp site/index.html site/flock.css site/flock.js ~/'$webroot'/;} node -e \"import('./src/collector/config.js').then(() => console.log('worker loads'))\""
+            ssh "$user@$HOST" "set -e; cd '$folder'; npm install --omit=dev --no-audit --no-fund; ${webroot:+cp site/*.* ~/'$webroot'/;} node -e \"import('./src/collector/config.js').then(() => console.log('worker loads'))\""
             echo "::endgroup::"
           done <<< "$TARGETS"

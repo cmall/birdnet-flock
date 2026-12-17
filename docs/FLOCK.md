@@ -75,6 +75,23 @@ Besides the weather, the sky shows:
 | Frost, or a cap of snow, on the branch | Below zero; while it snows | The weather readings |
 | A skein of geese; a cloud of starlings | Geese heard today; 25 or more starling detections today | The day's birds |
 
+### The year, the day and the bird
+
+- **Seasons:** the branch is bare in winter, in bud in March, in blossom in April and May, in leaf through summer and turning in autumn (six months later south of the equator).
+- **Holidays:** coloured lights and red hats through December; pumpkins on the branch from 24 to 31 October.
+- **Stories on a bird's card:** "Here 41 days running" (three or more), and "Welcome back" with how long it was away (45 days or more) and when it arrived the year before.
+- **Milestones:** a note, and confetti the first time it is seen, when a house reaches 10, 25, 50, 75, 100... different birds.
+- **When they came:** a bar for each hour of the day and the birds heard in the dark (more than half an hour outside sunrise to sunset, worked out from the house's position).
+- **The year in review:** `/<house>/year/<year>`, linked from the list of every bird and, from 26 December to 14 January, from today's page.
+- **Reference recordings:** with `BIRD_XENO_CANTO_KEY` set, each bird's page offers a clean recording from xeno-canto, with its recordist and licence.
+- **Kitchen screen:** `?kitchen=1` makes a big, hands-off view for a tablet on a counter; `?kitchen=0` leaves it.
+
+Surprises, for whoever maintains this: an owl turns its head towards the pointer (it needs
+the `lookLeft` and `lookRight` poses, which `birds poses` draws for owls); three quick
+taps on a crow; a cat, on about one visit in forty; an umbrella in heavy rain; and
+`site/penguin.webp` on the first of April. `?egg=cat`, `?egg=umbrella` and
+`?egg=penguin` show them on demand, as do `?season=` and `?holiday=`.
+
 ### Turning movement off
 
 - A reader: the switch at the foot of every page ("Keep them still"), remembered on that device.

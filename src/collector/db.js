@@ -202,6 +202,23 @@ export async function openCollectorDb(file) {
         .get(stationId, minConfidence));
       return {daysHeard, firstDay: /** @type {string | null} */ (s?.first ?? null), stationDays: Number(s?.days ?? 0)};
     },
+    /**
+     * Every date each species has been heard at a station, oldest first.
+     * @param {string} stationId @param {number} minConfidence
+     * @returns {Map<string, string[]>} speciesKey → sorted local dates
+     */
+    speciesDates(stationId, minConfidence) {
+      /** @type {Map<string, string[]>} */
+      const out = new Map();
+      for (const r of db
+        .prepare('SELECT DISTINCT species_key, local_date FROM detections WHERE station_id = ? AND COALESCE(confidence, 1) >= ? ORDER BY species_key, local_date')
+        .all(stationId, minConfidence)) {
+        const list = out.get(String(r.species_key));
+        if (list) list.push(String(r.local_date));
+        else out.set(String(r.species_key), [String(r.local_date)]);
+      }
+      return out;
+    },
     /** Every species a station has heard, with how often and when. @param {string} stationId @param {number} minConfidence */
     speciesAtStation(stationId, minConfidence) {
       return db

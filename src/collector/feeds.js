@@ -7,6 +7,7 @@
  *   <station>/birds.json          every species the house has ever heard
  *   <station>/days/<date>.json    one day's birds as visits
  *   species/<sci-slug>.json       Wikipedia summary + when each house has heard it
+ *   <station>/years/<year>.json   the year in review
  *   illustrations.json            speciesKey → bird art
  *
  * @module collector/feeds
@@ -17,6 +18,8 @@ import {writeJson} from '../util/json-file.js';
 import {normalizeSpeciesKey} from '../species/normalize.js';
 import {summarizeDay, groupVisits} from './visits.js';
 import {localDate, addDays} from './time.js';
+import {streakEnding, returnOn, milestoneCrossed, yearReview} from './story.js';
+import {sunTimes, clockAt} from './sun.js';
 
 export const FEED_API_VERSION = 1;
 const SPECIES_DAYS_KEPT = 60;
@@ -34,6 +37,21 @@ export function createFeedWriter({db, cc, stations}) {
   const base = cc.feedPublicBaseUrl;
   const stationInfo = (/** @type {import('./config.js').Station} */ s) => ({id: s.id, label: s.label, timezone: s.timezone, color: s.color, siteUrl: s.siteUrl});
 
+  /** @type {Set<string>} */
+  const yearsWritten = new Set();
+  // Every date each species was heard, read once per station per run (a rebuild writes hundreds of days).
+  /** @type {Map<string, Map<string, string[]>>} */
+  const datesCache = new Map();
+  const datesFor = (/** @type {import('./config.js').Station} */ station) => {
+    let dates = datesCache.get(station.id);
+    if (!dates) {
+      dates = db.speciesDates(station.id, station.minConfidence);
+      for (const s of db.speciesAtStation(station.id, station.minConfidence)) if (station.blockSpecies.includes(s.sciName)) dates.delete(s.speciesKey);
+      datesCache.set(station.id, dates);
+    }
+    return dates;
+  };
+
   /** @param {import('./config.js').Station} station @param {string} date */
   function buildDay(station, date) {
     const detections = db
@@ -45,12 +63,20 @@ export function createFeedWriter({db, cc, stations}) {
     const known = db.familiarity(station.id, station.minConfidence);
     const settled = known.firstDay !== null && date >= addDays(known.firstDay, cc.settleDays);
     const rareLimit = Math.max(3, Math.floor(known.stationDays * cc.rareShare));
+    const dates = datesFor(station);
     const birds = summarizeDay(detections, {gapMinutes: cc.visitGapMinutes}).map((b) => {
       const clip = db.getClip(station.id, date, b.speciesKey);
       const daysHeard = known.daysHeard.get(b.speciesKey) ?? 1;
       const firstEver = settled && firsts.get(b.speciesKey) === date;
+      const heardOn = dates.get(b.speciesKey) ?? [];
+      const streak = streakEnding(heardOn, date);
+      const returned = settled && !firstEver ? returnOn(heardOn, date) : null;
       return {
         ...b,
+        // Days in a row up to and including this one, once it is a real run.
+        ...(streak >= 3 ? {streak} : {}),
+        // Back after a season away, and when it arrived the year before.
+        ...(returned ? {returned} : {}),
         // First time this house has ever heard this species.
         firstEver,
         // Days this house has heard it, and whether that makes it a rare visitor here.
@@ -65,7 +91,22 @@ export function createFeedWriter({db, cc, stations}) {
         speciesUrl: `${base}/species/${speciesSlug(b.scientificName)}.json`,
       };
     });
-    return {apiVersion: FEED_API_VERSION, station: stationInfo(station), date, speciesCount: birds.length, birds};
+    // Did today's new birds carry the house past a round number?
+    let before = 0, after = 0;
+    for (const list of dates.values()) {
+      if (list[0] < date) before++;
+      if (list[0] <= date) after++;
+    }
+    const milestone = settled ? milestoneCrossed(before, after) : null;
+    // When the sun rose and set that day, on the house's clock: tells the site which visits were in the dark.
+    // Only the two times are published, never the position they were worked out from.
+    const sun = station.latitude !== null && station.longitude !== null ? sunTimes(date, station.latitude, station.longitude) : null;
+    return {
+      apiVersion: FEED_API_VERSION, station: stationInfo(station), date, speciesCount: birds.length,
+      ...(milestone ? {milestone} : {}),
+      ...(sun ? {sun: {riseLocal: clockAt(sun.sunrise, station.timezone), setLocal: clockAt(sun.sunset, station.timezone)}} : {}),
+      birds,
+    };
   }
 
   return {
@@ -107,10 +148,21 @@ export function createFeedWriter({db, cc, stations}) {
           rare: settled && s.daysHeard <= rareLimit,
           speciesUrl: `${base}/species/${speciesSlug(sciName)}.json`,
         }));
+      // The year in review, for every year the house has listened in.
+      const names = new Map(everyone.map((b) => [b.speciesKey, {commonName: b.commonName, scientificName: b.scientificName}]));
+      const years = [...new Set(days.map((d) => Number(d.date.slice(0, 4))))].sort((a, b) => b - a);
+      for (const year of years) {
+        // Past years never change; write them once (and again on a rebuild, which clears the cache).
+        if (year !== Number(today.slice(0, 4)) && yearsWritten.has(`${station.id}/${year}`)) continue;
+        const review = yearReview({year, days, speciesDates: datesFor(station), names});
+        if (review) await writeJson(path.join(cc.feedDir, station.id, 'years', `${year}.json`), {apiVersion: FEED_API_VERSION, station: stationInfo(station), generatedAt: now.toISOString(), ...review});
+        yearsWritten.add(`${station.id}/${year}`);
+      }
       await writeJson(path.join(cc.feedDir, station.id, 'birds.json'), {
         apiVersion: FEED_API_VERSION,
         station: stationInfo(station),
         generatedAt: now.toISOString(),
+        years: years.map((year) => ({year, url: `${base}/${station.id}/years/${year}.json`})),
         today,
         daysListening: known.stationDays,
         count: everyone.length,
@@ -167,6 +219,11 @@ export function createFeedWriter({db, cc, stations}) {
           : null,
         houses,
       });
+    },
+
+    /** species slug → a clean recording from xeno-canto. @param {Record<string, unknown>} references @param {Date} now */
+    async writeReferences(references, now) {
+      await writeJson(path.join(cc.feedDir, 'references.json'), {apiVersion: FEED_API_VERSION, generatedAt: now.toISOString(), credit: 'Recordings from xeno-canto.org', references});
     },
 
     /** speciesKey → picture, joined by the site. @param {Record<string, unknown>} illustrations @param {Date} now */

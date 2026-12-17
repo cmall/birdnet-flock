@@ -10,8 +10,8 @@
  * @module assets/pose-prepare
  */
 
-/** @typedef {'asleep' | 'flyUp' | 'flyDown'} PoseName */
-export const POSE_NAMES = /** @type {const} */ (['asleep', 'flyUp', 'flyDown']);
+/** @typedef {'asleep' | 'lookLeft' | 'lookRight' | 'flyUp' | 'flyDown'} PoseName */
+export const POSE_NAMES = /** @type {const} */ (['asleep', 'lookLeft', 'lookRight', 'flyUp', 'flyDown']);
 
 const SOLID = 40; // alpha above this counts as bird
 
@@ -81,7 +81,7 @@ export async function preparePose(input, pose) {
   const {data, info} = await sharp(input).ensureAlpha().raw().toBuffer({resolveWithObject: true});
   const specks = clearKeySpecks(data);
   const raw = {raw: {width: info.width, height: info.height, channels: /** @type {4} */ (4)}};
-  if (pose === 'asleep') {
+  if (pose === 'asleep' || pose === 'lookLeft' || pose === 'lookRight') {
     const buffer = await sharp(data, raw).resize(512, 512, {fit: 'contain', background: {r: 0, g: 0, b: 0, alpha: 0}}).webp({quality: 90, alphaQuality: 100}).toBuffer();
     return {buffer, specks};
   }
