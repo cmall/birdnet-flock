@@ -229,7 +229,7 @@ them). The first-time setup is below.
 
 To deploy the first time:
 
-1. Copy the three files in `site/` to the flock.example.org webroot.
+1. Copy the files in `site/` to the flock.example.org webroot.
 2. Point the collector's `BIRD_FEED_DIR` at `<webroot>/bird-feeds` and keep
    `BIRD_FEED_PUBLIC_BASE_URL=/bird-feeds`. Exclude `bird-feeds/` from any rsync
    `--delete`, like `bird-assets/` on example.org.
