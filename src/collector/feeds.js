@@ -154,7 +154,7 @@ export function createFeedWriter({db, cc, stations}) {
       for (const year of years) {
         // Past years never change; write them once (and again on a rebuild, which clears the cache).
         if (year !== Number(today.slice(0, 4)) && yearsWritten.has(`${station.id}/${year}`)) continue;
-        const review = yearReview({year, days, speciesDates: datesFor(station), names});
+        const review = yearReview({year, days, speciesDates: datesFor(station), names, speciesUrl: (sci) => `${base}/species/${speciesSlug(sci)}.json`});
         if (review) await writeJson(path.join(cc.feedDir, station.id, 'years', `${year}.json`), {apiVersion: FEED_API_VERSION, station: stationInfo(station), generatedAt: now.toISOString(), ...review});
         yearsWritten.add(`${station.id}/${year}`);
       }

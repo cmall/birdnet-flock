@@ -124,7 +124,12 @@
   }
 
   const houseColour = (s) => s.color || HOUSE_COLOURS[stations.indexOf(s) % HOUSE_COLOURS.length];
-  const slugOf = (b) => String(b.speciesUrl || '').split('/').pop().replace(/\.json$/, '');
+  /**
+   * The address of a bird's page: taken from its feed entry, or, for an entry that only
+   * carries names, made from the scientific name the same way the collector makes it.
+   */
+  const slugOf = (b) => String(b.speciesUrl || '').split('/').pop().replace(/\.json$/, '')
+    || String(b.scientificName || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['‘’ʼ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   /** A steady tile colour per species, so a bird keeps its colour from day to day. */
   function tileClass(key) {
     let n = 0;
@@ -887,7 +892,7 @@
     document.body.style.setProperty('--house', houseColour(house));
     const where = h('span', {class: 'where'}, house.label);
     const n = (x) => x.toLocaleString('en-CA');
-    const star = (label, bird, words) => bird ? h('a', {class: 'year-star', href: to(house, `/bird/${slugOf(bird)}`)},
+    const star = (label, bird, words) => bird ? h(slugOf(bird) ? 'a' : 'div', {class: 'year-star', href: slugOf(bird) ? to(house, `/bird/${slugOf(bird)}`) : null},
       tile(bird.speciesKey, bird.commonName),
       h('span', {class: 'roll-words'}, h('span', {class: 'year-label'}, label), h('span', {class: 'roll-name'}, bird.commonName), h('span', {class: 'roll-line'}, words))) : null;
     const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -1070,14 +1075,14 @@
   /** One small movement each, as keyframes for the rig. `d` is +1 for a bird facing right, -1 facing left. */
   const MOVES = {
     hop: (d) => ({ms: 520, frames: [
-      {transform: 'none'}, {transform: 'scale(1.05, 0.93)', offset: 0.16},
-      {transform: 'translateY(-26%) scale(0.97, 1.04)', offset: 0.5, easing: 'ease-in'},
-      {transform: 'scale(1.06, 0.92)', offset: 0.84}, {transform: 'none'}]}),
-    bob: (d) => ({ms: 420, frames: [{transform: 'none'}, {transform: `rotate(${9 * d}deg)`, offset: 0.4}, {transform: `rotate(${-2 * d}deg)`, offset: 0.75}, {transform: 'none'}]}),
+      {transform: 'none'}, {transform: 'scale(1.03, 0.96)', offset: 0.16},
+      {transform: 'translateY(-14%) scale(0.98, 1.03)', offset: 0.5, easing: 'ease-in'},
+      {transform: 'scale(1.04, 0.95)', offset: 0.84}, {transform: 'none'}]}),
+    bob: (d) => ({ms: 520, frames: [{transform: 'none'}, {transform: `rotate(${6 * d}deg)`, offset: 0.4}, {transform: `rotate(${-1 * d}deg)`, offset: 0.75}, {transform: 'none'}]}),
     look: (d) => ({ms: 1500, frames: [{transform: 'none'}, {transform: `rotate(${-6 * d}deg)`, offset: 0.14}, {transform: `rotate(${-6 * d}deg)`, offset: 0.72}, {transform: 'none', offset: 0.86}, {transform: 'none'}]}),
     shuffle: (d) => ({ms: 900, frames: [
-      {transform: 'none'}, {transform: `translate(${7 * d}%, -7%)`, offset: 0.15}, {transform: `translate(${14 * d}%, 0)`, offset: 0.3},
-      {transform: `translate(${14 * d}%, 0)`, offset: 0.62}, {transform: `translate(${7 * d}%, -7%)`, offset: 0.78}, {transform: 'none'}]}),
+      {transform: 'none'}, {transform: `translate(${4 * d}%, -4%)`, offset: 0.15}, {transform: `translate(${8 * d}%, 0)`, offset: 0.3},
+      {transform: `translate(${8 * d}%, 0)`, offset: 0.62}, {transform: `translate(${4 * d}%, -4%)`, offset: 0.78}, {transform: 'none'}]}),
     ruffle: () => ({ms: 700, frames: [
       {transform: 'none'}, {transform: 'scale(1.07, 1.03) rotate(-2deg)', offset: 0.2}, {transform: 'scale(1.08, 1.03) rotate(2deg)', offset: 0.4},
       {transform: 'scale(1.07, 1.03) rotate(-2deg)', offset: 0.6}, {transform: 'scale(1.03, 1.01) rotate(1deg)', offset: 0.8}, {transform: 'none'}]}),
@@ -1177,7 +1182,8 @@
   let stopBirds = () => {};
 
   /**
-   * Bring a branch to life: every so often one awake bird does one small thing.
+   * Bring a branch to life: every few seconds one awake bird does one small thing. Mostly
+   * a look or a bob; a hop or a shuffle is the exception, so the branch reads as calm.
    * Small birds fidget more than big ones; cold makes them shiver, rain makes them shake.
    * @param {HTMLElement | null} root the .perch
    */
@@ -1192,32 +1198,32 @@
     const wet = root.classList.contains('is-wet');
     const freezing = root.classList.contains('is-freezing');
     const act = () => {
-      timer = setTimeout(act, between(700, 2100));
+      timer = setTimeout(act, between(2600, 6200));
       if (document.hidden || !onScreen) return;
       const awake = [...root.querySelectorAll('.perch-bird:not(.is-asleep):not(.is-arriving)')].filter((b) => b.offsetParent && !busy.has(b));
       if (!awake.length) return;
-      // A chickadee is picked far more often than a heron.
-      const weights = awake.map((b) => (b.classList.contains('is-restless') ? 5 : 1) * Math.max(0.35, 22 / (art[b.dataset.key]?.lengthCm ?? 22)));
+      // A chickadee is picked more often than a heron, but everyone gets a turn.
+      const weights = awake.map((b) => (b.classList.contains('is-restless') ? 3 : 1) * Math.max(0.6, Math.sqrt(22 / (art[b.dataset.key]?.lengthCm ?? 22))));
       let roll = Math.random() * weights.reduce((t, w) => t + w, 0);
       const bird = awake.find((_, i) => (roll -= weights[i]) <= 0) ?? awake[0];
       const rig = bird.querySelector('.rig');
       const d = bird.classList.contains('faces-left') ? -1 : 1;
       const big = (art[bird.dataset.key]?.lengthCm ?? 20) > 40;
       let done;
-      if (bird.classList.contains('is-restless') && Math.random() < 0.7) done = hover(bird);
+      if (bird.classList.contains('is-restless') && Math.random() < 0.6) done = hover(bird);
       else {
         const options = bird.classList.contains('is-night-bird') ? ['look', 'look', 'bob']
           : wet && Math.random() < 0.5 ? ['shake']
           : freezing && Math.random() < 0.5 ? ['shiver', 'ruffle']
-          : big ? ['look', 'look', 'bob', 'shuffle', 'ruffle']
-          : ['hop', 'hop', 'bob', 'look', 'shuffle', 'ruffle'];
+          : big ? ['look', 'look', 'look', 'bob', 'ruffle']
+          : ['look', 'look', 'look', 'bob', 'bob', 'ruffle', 'hop', 'shuffle'];
         const m = MOVES[pick(options)](d);
         done = rig.animate(m.frames, {duration: m.ms * (big ? 1.25 : 1), easing: 'ease-in-out'}).finished;
       }
       busy.add(bird);
       Promise.resolve(done).catch(() => {}).then(() => busy.delete(bird));
     };
-    timer = setTimeout(act, 1400);
+    timer = setTimeout(act, 3500);
     stopBirds = () => {
       clearTimeout(timer);
       watcher?.disconnect();
@@ -1227,7 +1233,7 @@
   }
 
   /** A bird leaves the branch: the reverse of flying in. Its place stays empty until flyIn brings it back. */
-  function flyOut(root, bird, carrying) {
+  function flyOut(root, bird, carrying) { // carrying: an optional function that adds something to the flying bird
     const rig = bird.querySelector('.rig');
     const pic = art[bird.dataset.key];
     if (!rig || !pic || calmNow() || bird.classList.contains('is-arriving')) return Promise.resolve(false);
@@ -1239,7 +1245,7 @@
     bird.classList.add('is-arriving');
     if (!pic.poses?.flyUp) return Promise.resolve(true);
     const sprite = flyer(pic.poses, spot.height * 0.95, faceLeft, beatFor(bird.dataset.key));
-    if (carrying) sprite.append(carrying);
+    carrying?.(sprite, pic.poses, spot.height * 0.95, faceLeft);
     sprite.style.left = `${spot.left + spot.width / 2 - box.left}px`;
     sprite.style.top = `${spot.top + spot.height * 0.5 - box.top}px`;
     root.append(sprite);
@@ -1250,15 +1256,61 @@
   // ---- Easter eggs ------------------------------------------------------------------
   // Small surprises. None of them carries information, and none runs with movement off.
 
+  /**
+   * Where a flying bird's bill ends, read from the drawing itself. Flight drawings are cropped
+   * to the bird and face right, so the bill is whatever touches the right-hand edge.
+   * @returns {Promise<number | null>} how far down the picture the tip of the bill is, 0 to 1
+   */
+  const billCache = new Map();
+  function billOf(url) {
+    if (!billCache.has(url)) {
+      billCache.set(url, new Promise((resolve) => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          try {
+            const W = 160, H = Math.max(1, Math.round(W * img.naturalHeight / img.naturalWidth));
+            const c = document.createElement('canvas');
+            c.width = W; c.height = H;
+            const g = c.getContext('2d', {willReadFrequently: true});
+            g.drawImage(img, 0, 0, W, H);
+            const a = g.getImageData(0, 0, W, H).data;
+            for (let x = W - 1; x > W * 0.8; x--) {
+              let sum = 0, n = 0;
+              for (let y = 0; y < H; y++) if (a[(y * W + x) * 4 + 3] > 90) { sum += y; n++; }
+              if (n) return resolve((sum / n + 0.5) / H);
+            }
+            resolve(null);
+          } catch { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = url;
+      }));
+    }
+    return billCache.get(url);
+  }
+
   const CORVID = /\b(crow|raven|magpie|jay|nutcracker)\b/i;
   /** Three quick taps on a crow: it takes off with something shiny, and comes back later without it. */
   function crowHeist(root, bird) {
     if (calmNow() || bird.classList.contains('is-arriving') || bird.classList.contains('is-asleep')) return;
-    const loot = svg('svg', {class: 'loot', viewBox: '0 0 24 24'}, svg('path', {d: 'M12 1 l2.6 7.2 l7.4 0.4 l-5.8 4.6 l2 7.3 l-6.2 -4.2 l-6.2 4.2 l2 -7.3 l-5.8 -4.6 l7.4 -0.4 z'}));
+    // The star goes in its bill. Each flight drawing holds the bill at a slightly different
+    // height, so each gets its own star and they swap with the wingbeat.
+    const carry = (sprite, poses, width, faceLeft) => {
+      const size = Math.max(15, width * 0.2);
+      for (const [name, cls] of [['flyUp', 'fly-up'], ['flyDown', 'fly-down']]) {
+        const pose = poses[name];
+        const held = h('span', {class: `carried ${cls}`, style: `width:${size.toFixed(1)}px;left:${(faceLeft ? -size * 0.2 : width + size * 0.2).toFixed(1)}px;top:0`},
+          svg('svg', {class: 'loot', viewBox: '0 0 24 24'}, svg('path', {d: 'M12 1 l2.6 7.2 l7.4 0.4 l-5.8 4.6 l2 7.3 l-6.2 -4.2 l-6.2 4.2 l2 -7.3 l-5.8 -4.6 l7.4 -0.4 z'})));
+        // Behind the drawings, so the tip of the bill closes over it.
+        sprite.prepend(held);
+        billOf(pose.url).then((y) => { if (y != null) held.style.top = `${((y - pose.bodyY) * pose.ratio * width).toFixed(1)}px`; });
+      }
+    };
     // The shiny thing is the sun or moon's own glint: it dims while the crow has it.
     const orb = document.querySelector('.sky .orb');
     orb?.classList.add('is-robbed');
-    flyOut(root, bird, loot).then((left) => {
+    flyOut(root, bird, carry).then((left) => {
       if (!left) return orb?.classList.remove('is-robbed');
       setTimeout(() => { orb?.classList.remove('is-robbed'); if (bird.isConnected) flyIn(root, bird); }, 6500);
     });
@@ -1268,12 +1320,15 @@
   function catVisit(root) {
     const sky = root.closest('.sky');
     if (!sky || calmNow() || sky.querySelector('.cat-tail')) return;
-    const tail = svg('svg', {class: 'cat-tail', viewBox: '0 0 60 140'}, svg('path', {d: 'M30 140 C 26 100, 14 80, 20 50 C 24 28, 44 26, 44 10'}));
+    // The family's own tabby, drawn like the birds: she sits behind the hill with her tail up.
+    const tail = h('img', {class: 'cat-tail', src: '/cat-tail.webp', alt: '', width: 220, height: 542});
+    const ears = h('img', {class: 'cat-ears', src: '/cat-head.webp', alt: '', width: 360, height: 554});
+    sky.append(ears);
     sky.append(tail);
     const birds = [...root.querySelectorAll('.perch-bird:not(.is-asleep)')].filter((b) => b.offsetParent);
     birds.forEach((b, i) => setTimeout(() => flyOut(root, b), 500 + i * 140));
-    setTimeout(() => tail.classList.add('is-leaving'), 7000);
-    setTimeout(() => { tail.remove(); birds.forEach((b, i) => setTimeout(() => { if (b.isConnected) flyIn(root, b); }, i * 600)); }, 8600);
+    setTimeout(() => { tail.classList.add('is-leaving'); ears.classList.add('is-leaving'); }, 7000);
+    setTimeout(() => { tail.remove(); ears.remove(); birds.forEach((b, i) => setTimeout(() => { if (b.isConnected) flyIn(root, b); }, i * 600)); }, 8600);
   }
 
   /** In heavy rain one bird has had the sense to bring an umbrella. */

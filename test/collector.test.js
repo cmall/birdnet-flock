@@ -419,6 +419,11 @@ test('stories: streaks, returns, milestones and the year in review', async () =>
   assert.deepEqual([y.months[0].species, y.months[5].species, y.months[1].species], [2, 3, 0]);
   assert.equal(y.firstOfYear, '2026-01-01');
   assert.equal(yearReview({year: 2024, days, speciesDates, names}), null);
+  // Each bird carries the address of its own feed, which is what the site links from.
+  const linked = yearReview({year: 2026, days, speciesDates, names, speciesUrl: (sci) => `/bird-feeds/species/${sci.toLowerCase().replace(' ', '-')}.json`});
+  assert.equal(linked.mostLoyal.speciesUrl, '/bird-feeds/species/poecile-a.json');
+  assert.equal(linked.rarest.speciesUrl, '/bird-feeds/species/sterna-c.json');
+  assert.ok(linked.newcomers.every((b) => b.speciesUrl) && linked.regulars.every((b) => b.speciesUrl));
 });
 
 test('sunrise and sunset are within a couple of minutes of the almanac', async () => {

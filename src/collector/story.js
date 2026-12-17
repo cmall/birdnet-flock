@@ -76,8 +76,9 @@ export function milestoneCrossed(before, after) {
  * @param {{date: string, species: number, detections: number}[]} o.days         every day with birds (any year)
  * @param {Map<string, string[]>} o.speciesDates                                 speciesKey → sorted dates (all time)
  * @param {Map<string, {commonName: string, scientificName: string}>} o.names
+ * @param {(scientificName: string) => string} [o.speciesUrl]  where a species' own feed is, so the site can link to its page
  */
-export function yearReview({year, days, speciesDates, names}) {
+export function yearReview({year, days, speciesDates, names, speciesUrl}) {
   const y = String(year);
   const inYear = days.filter((d) => d.date.startsWith(y));
   if (inYear.length === 0) return null;
@@ -95,7 +96,7 @@ export function yearReview({year, days, speciesDates, names}) {
       days: mine.length, first: mine[0], last: mine[mine.length - 1], isNew: all[0].startsWith(y), streak: best});
   }
   const pick = (/** @type {typeof birds[number] | undefined} */ b, /** @type {Record<string, unknown>} */ extra = {}) =>
-    b ? {speciesKey: b.speciesKey, commonName: b.commonName, scientificName: b.scientificName, days: b.days, ...extra} : null;
+    b ? {speciesKey: b.speciesKey, commonName: b.commonName, scientificName: b.scientificName, ...(speciesUrl && b.scientificName ? {speciesUrl: speciesUrl(b.scientificName)} : {}), days: b.days, ...extra} : null;
   const byDays = [...birds].sort((a, b) => b.days - a.days || a.commonName.localeCompare(b.commonName));
   // The rarest visitor: heard on the fewest days; among those, the most recent is the freshest memory.
   const rarest = [...birds].sort((a, b) => a.days - b.days || b.last.localeCompare(a.last))[0];
