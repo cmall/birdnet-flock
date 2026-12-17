@@ -803,8 +803,8 @@ h1:focus { outline: none; }
 
 .fairy-lights { position: absolute; left: 0; right: 0.6rem; top: 62%; height: 1.4rem; display: flex; justify-content: space-between; padding-inline: 1.5%; border-top: 1.5px solid rgba(30, 40, 30, 0.55); border-radius: 0 0 50% 50% / 0 0 100% 100%; }
 .fairy-lights i { width: 0.5rem; height: 0.72rem; margin-top: calc(0.1rem + 0.55rem * sin(calc(var(--i) / 17 * 180deg))); border-radius: 50% 50% 50% 50% / 40% 40% 60% 60%; background: var(--c); box-shadow: 0 0 0.5rem 0.1rem color-mix(in srgb, var(--c) 70%, transparent); }
-.hat { position: absolute; translate: -46% -72%; rotate: -8deg; pointer-events: none; height: auto; }
-.hat.faces-left { scale: -1 1; translate: -54% -72%; rotate: 8deg; }
+.hat { position: absolute; translate: -46% -66%; rotate: -6deg; pointer-events: none; height: auto; }
+.hat.faces-left { scale: -1 1; translate: -54% -66%; rotate: 6deg; }
 .hat-red { fill: #d8342c; }
 .hat-white { fill: #fff; }
 .perch-bird.is-arriving .hat, .perch-bird.is-hovering .hat { opacity: 0; }

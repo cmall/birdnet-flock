@@ -78,7 +78,7 @@ Besides the weather, the sky shows:
 ### The year, the day and the bird
 
 - **Seasons:** the branch is bare in winter, in bud in March, in blossom in April and May, in leaf through summer and turning in autumn (six months later south of the equator).
-- **Holidays:** coloured lights and red hats through December; pumpkins on the branch from 24 to 31 October.
+- **Holidays:** coloured lights through December, with a red hat on up to three birds on the 24th and 25th (only birds whose heads suit one); pumpkins on the branch from 24 to 31 October.
 - **Stories on a bird's card:** "Here 41 days running" (three or more), and "Welcome back" with how long it was away (45 days or more) and when it arrived the year before.
 - **Milestones:** a note, and confetti the first time it is seen, when a house reaches 10, 25, 50, 75, 100... different birds.
 - **When they came:** a bar for each hour of the day and the birds heard in the dark (more than half an hour outside sunrise to sunset, worked out from the house's position).
@@ -90,7 +90,7 @@ Surprises, for whoever maintains this: an owl turns its head towards the pointer
 the `lookLeft` and `lookRight` poses, which `birds poses` draws for owls); three quick
 taps on a crow; a cat, on about one visit in forty; an umbrella in heavy rain; and
 `site/penguin.webp` on the first of April. `?egg=cat`, `?egg=umbrella` and
-`?egg=penguin` show them on demand, as do `?season=` and `?holiday=`.
+`?egg=penguin` show them on demand, as do `?season=`, `?holiday=` and `?hats=1`.
 
 ### Turning movement off
 

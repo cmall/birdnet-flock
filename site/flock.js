@@ -464,6 +464,8 @@
       date,
       season: ['winter', 'buds', 'blossom', 'summer', 'autumn', 'late-autumn'].includes(q.get('season')) ? q.get('season') : season,
       holiday: ['lights', 'pumpkins', 'none'].includes(q.get('holiday')) ? (q.get('holiday') === 'none' ? null : q.get('holiday')) : holiday,
+      // Red hats are for Christmas Eve and Christmas Day only. ?hats=1 tries them on.
+      hats: q.has('hats') || md === '12-24' || md === '12-25',
     };
   }
 
@@ -509,9 +511,13 @@
   }
 
   /**
-   * Where a hat would sit on a drawing: the top of the bird and how wide it is there.
-   * Read from the picture itself, in a small copy. Pictures from another site can only
-   * be read when that site allows it; when it does not, there is simply no hat.
+   * Where a hat would sit on a drawing, and whether a hat would sit well there at all.
+   * Read from the picture itself, in a small copy: the crown is the top of the bird, and
+   * a head that suits a hat is a plain dome, with nothing (a crest, a raised bill) pulling
+   * its middle to one side.
+   * Pictures from another site can only be read when that site allows it; when it does
+   * not, there is simply no hat.
+   * @returns {Promise<{x: number, y: number, w: number, fits: number} | null>} fits: 0 (no) to 1 (a perfect dome)
    */
   const headCache = new Map();
   function headOf(url) {
@@ -521,19 +527,29 @@
         img.crossOrigin = 'anonymous';
         img.onload = () => {
           try {
-            const N = 96;
+            const N = 128;
             const c = document.createElement('canvas');
             c.width = c.height = N;
             const g = c.getContext('2d', {willReadFrequently: true});
             g.drawImage(img, 0, 0, N, N);
             const a = g.getImageData(0, 0, N, N).data;
-            const span = (y) => { let x0 = -1, x1 = -1; for (let x = 0; x < N; x++) if (a[(y * N + x) * 4 + 3] > 60) { if (x0 < 0) x0 = x; x1 = x; } return x0 < 0 ? null : [x0, x1]; };
+            const span = (y) => { let x0 = -1, x1 = -1; for (let x = 0; x < N; x++) if (a[(y * N + x) * 4 + 3] > 60) { if (x0 < 0) x0 = x; x1 = x; } return x0 < 0 ? null : {mid: (x0 + x1) / 2, w: x1 - x0 + 1}; };
             let top = 0;
             while (top < N && !span(top)) top++;
-            // A few rows down, past a stray crest feather, the head is as wide as a hat should be.
-            const row = span(Math.min(N - 1, top + 5));
-            if (!row) return resolve(null);
-            resolve({x: (row[0] + row[1]) / 2 / N, y: top / N, w: Math.max(0.12, Math.min(0.34, (row[1] - row[0]) / N))});
+            let bottom = N - 1;
+            while (bottom > top && !span(bottom)) bottom--;
+            const tall = bottom - top;
+            // Two rows through the crown: just under the top, and 4% of the bird's height further down.
+            const hi = span(Math.min(N - 1, top + 2)), mid = span(Math.min(N - 1, top + Math.round(tall * 0.04) + 2));
+            if (!hi || !mid || tall < N * 0.3) return resolve(null);
+            // A dome keeps its middle as it widens (a crest or a raised bill pulls it to one side),
+            // and is a head-sized part of the picture, not the bird's whole back.
+            // Measured on real drawings: gulls, ducks, crows, chickadees and robins drift under 0.1;
+            // a flicker's raised bill 0.23, a waxwing's crest 0.19, a jay's 0.47.
+            const drift = Math.abs(hi.mid - mid.mid) / mid.w;
+            const share = mid.w / N;
+            const fits = share < 0.08 || share > 0.3 ? 0 : Math.max(0, 1 - drift * 5);
+            resolve({x: mid.mid / N, y: top / N, w: mid.w / N, fits});
           } catch { resolve(null); }
         };
         img.onerror = () => resolve(null);
@@ -543,22 +559,29 @@
     return headCache.get(url);
   }
 
-  /** In December every bird on the branch gets a red hat, sized and placed for its own head. */
+  /**
+   * On Christmas Eve and Christmas Day a few birds on the branch wear a red hat: only the
+   * ones whose heads suit one, the best three, each hat sized and placed for its own head.
+   */
   function dressBirds(root) {
-    for (const bird of root.querySelectorAll('.perch-bird')) {
-      const rig = bird.querySelector('.rig');
-      const shown = bird.querySelector('.pose-asleep') || bird.querySelector('.pose-perched');
-      if (!rig || !shown) continue;
-      headOf(shown.currentSrc || shown.src).then((head) => {
-        if (!head || !rig.isConnected || rig.querySelector('.hat')) return;
+    const birds = [...root.querySelectorAll('.perch-bird')].filter((b) => b.offsetParent && !b.classList.contains('is-asleep'));
+    Promise.all(birds.map((bird) => {
+      const shown = bird.querySelector('.pose-perched');
+      return shown ? headOf(shown.currentSrc || shown.src).then((head) => ({bird, head})) : null;
+    }).filter(Boolean)).then((found) => {
+      // The three best heads; between equals, the bigger bird, whose hat shows better.
+      const wearers = found.filter((f) => f.head && f.head.fits >= 0.45).sort((a, b) => Math.round((b.head.fits - a.head.fits) * 5) || b.bird.offsetHeight - a.bird.offsetHeight).slice(0, 3);
+      for (const {bird, head} of wearers) {
+        const rig = bird.querySelector('.rig');
+        if (!rig?.isConnected || rig.querySelector('.hat')) continue;
         const left = bird.classList.contains('faces-left');
         const x = left ? 1 - head.x : head.x;
-        rig.append(svg('svg', {class: `hat${left ? ' faces-left' : ''}`, viewBox: '0 0 60 50', style: `left:${(x * 100).toFixed(1)}%;top:${(head.y * 100).toFixed(1)}%;width:${(head.w * 150).toFixed(1)}%`},
+        rig.append(svg('svg', {class: `hat${left ? ' faces-left' : ''}`, viewBox: '0 0 60 50', style: `left:${(x * 100).toFixed(1)}%;top:${(head.y * 100).toFixed(1)}%;width:${(Math.min(0.24, Math.max(0.09, head.w * 1.55)) * 100).toFixed(1)}%`},
           svg('path', {class: 'hat-red', d: 'M8 38 Q18 6 40 8 Q54 10 56 26 Q48 16 40 20 Q46 28 48 38 Z'}),
           svg('rect', {class: 'hat-white', x: 4, y: 34, width: 48, height: 11, rx: 5.5}),
           svg('circle', {class: 'hat-white', cx: 55, cy: 28, r: 5})));
-      });
-    }
+      }
+    });
   }
 
   function perch(birds, sky, when) {
@@ -579,7 +602,7 @@
     // A breeze under 10 km/h moves nothing; a gale tops out at a gentle rock.
     const sway = windKph < 10 ? 0 : Math.min(1.5, windKph / 32);
     const mood = `${night ? ' is-night' : ''}${sky?.temp === 'freezing' ? ' is-freezing' : ''}${['rain', 'drizzle', 'thunder'].includes(sky?.condition) ? ' is-wet' : ''}${sway ? ' is-windy' : ''}${sky?.condition === 'snow' ? ' is-snowy' : ''}`;
-    return h('div', {class: `perch wrap${mood}${when?.holiday ? ` holiday-${when.holiday}` : ''}`, 'aria-hidden': 'true', 'data-today': sky ? '1' : null, 'data-weather': sky?.weather?.summary ?? null, style: sway ? `--sway:${sway.toFixed(2)}deg;--gust:${(5.2 - sway * 1.6).toFixed(2)}s` : null},
+    return h('div', {class: `perch wrap${mood}${when?.holiday ? ` holiday-${when.holiday}` : ''}${when?.hats ? ' holiday-hats' : ''}`, 'aria-hidden': 'true', 'data-today': sky ? '1' : null, 'data-weather': sky?.weather?.summary ?? null, style: sway ? `--sway:${sway.toFixed(2)}deg;--gust:${(5.2 - sway * 1.6).toFixed(2)}s` : null},
       // Four birds fit on a phone and six on a wider screen; each gets its own totals.
       h('div', {class: 'perch-birds', style: `${rowVars(pics, 4, '4')};${rowVars(pics, 6, '6')}`}, shown.map((b, i) => {
         const pic = art[b.speciesKey];
@@ -1316,7 +1339,7 @@
     startBirds(root);
     stopWatching();
     if (root) watchfulOwls(root);
-    if (root?.classList.contains('holiday-lights')) dressBirds(root);
+    if (root?.classList.contains('holiday-hats')) dressBirds(root);
     const egg = new URLSearchParams(location.search).get('egg');
     if (root && (egg === 'umbrella' || (root.classList.contains('is-wet') && /heavy|thunder/i.test(root.dataset.weather || '')))) umbrella(root);
     // The cat: about one visit in forty to today's page, half a minute in. Never at night, when the birds are asleep.
