@@ -1323,8 +1323,8 @@
     // The family's own tabby, drawn like the birds: she sits behind the hill with her tail up.
     const tail = h('img', {class: 'cat-tail', src: '/cat-tail.webp', alt: '', width: 220, height: 542});
     const ears = h('img', {class: 'cat-ears', src: '/cat-head.webp', alt: '', width: 360, height: 554});
-    sky.append(ears);
-    sky.append(tail);
+    // The tail first, so the cat herself is drawn in front of it.
+    sky.append(tail, ears);
     const birds = [...root.querySelectorAll('.perch-bird:not(.is-asleep)')].filter((b) => b.offsetParent);
     birds.forEach((b, i) => setTimeout(() => flyOut(root, b), 500 + i * 140));
     setTimeout(() => { tail.classList.add('is-leaving'); ears.classList.add('is-leaving'); }, 7000);

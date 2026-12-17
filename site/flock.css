@@ -844,10 +844,10 @@ h1:focus { outline: none; }
 .flyer .carried { position: absolute; translate: -50% -50%; line-height: 0; }
 .loot { display: block; width: 100%; height: auto; overflow: visible; fill: #ffd84d; stroke: #fff; stroke-width: 1; stroke-linejoin: round; }
 .orb.is-robbed { opacity: 0.45 !important; box-shadow: none !important; transition: opacity 0.4s; }
-.cat-tail { position: absolute; right: 9%; bottom: -0.5rem; width: 2.5rem; height: auto; z-index: 0; transform-origin: 40% 100%; translate: 0 100%; pointer-events: none; }
-.cat-ears { position: absolute; right: calc(9% + 2.1rem); bottom: -0.5rem; width: 4.4rem; height: auto; z-index: 0; translate: 0 100%; pointer-events: none; }
+.cat-tail { position: absolute; right: 9%; bottom: -0.5rem; width: 2rem; height: auto; z-index: 0; transform-origin: 40% 100%; translate: 0 100%; pointer-events: none; }
+.cat-ears { position: absolute; right: calc(9% + 1.2rem); bottom: -0.5rem; width: 4.4rem; height: auto; z-index: 0; translate: 0 100%; pointer-events: none; }
 /* On a phone the right-hand end of the branch holds the "more below" note, so the cat comes up on the left. */
-@media (max-width: 40rem) { .cat-ears { right: auto; left: 7%; } .cat-tail { right: auto; left: calc(7% + 3.2rem); } }
+@media (max-width: 40rem) { .cat-ears { right: auto; left: 7%; } .cat-tail { right: auto; left: calc(7% + 3.6rem); } }
 .umbrella { position: absolute; translate: -50% -78%; rotate: 6deg; pointer-events: none; height: auto; }
 .brolly-top { fill: #e2574c; stroke: #b63a31; stroke-width: 1.2; }
 .brolly-stick { fill: none; stroke: #3a2c22; stroke-width: 2.4; stroke-linecap: round; }
