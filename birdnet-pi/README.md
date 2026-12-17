@@ -7,13 +7,19 @@ birdnet-flock collector reads. It is made for the
 
 ## Install
 
-Copy this folder to the Pi and run the installer:
+On the Pi, in its terminal or over ssh:
 
 ```bash
-scp -r birdnet-pi pi@your-station:/tmp/birdnet-flock-addon
-ssh pi@your-station
-cd /tmp/birdnet-flock-addon && ./install.sh
+curl -fsSL https://raw.githubusercontent.com/cmall/birdnet-flock/main/birdnet-pi/install.sh | bash
 ```
+
+To require a shared secret, add options after `bash -s --`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cmall/birdnet-flock/main/birdnet-pi/install.sh | bash -s -- --token
+```
+
+Or, with a copy of this folder on the Pi, run `./install.sh` from it.
 
 The installer:
 

@@ -13,7 +13,15 @@
   const HOUSE_COLOURS = ['#b8336a', '#2e7d4f', '#1f6fb2', '#b5541a', '#6b4fa0'];
   const REFRESH_MS = 10 * 60 * 1000;
 
-  if (new URLSearchParams(location.search).has('still')) document.documentElement.classList.add('is-still');
+  // Movement can be switched off three ways: by the reader (the switch at the foot of the
+  // page, remembered on this device), by whoever runs the site (BIRD_SITE_ANIMATIONS=off),
+  // and for one visit with ?still=1. The reader's own choice wins over the site's.
+  const MOTION_KEY = 'flock-motion';
+  let siteAnimations = true;
+  const motionChoice = () => { try { return localStorage.getItem(MOTION_KEY); } catch { return null; } };
+  const motionOn = () => !new URLSearchParams(location.search).has('still') && (motionChoice() === 'on' || (motionChoice() !== 'off' && siteAnimations));
+  const applyMotion = () => document.documentElement.classList.toggle('is-still', !motionOn());
+  applyMotion();
 
   let stations = [];
   let art = {};
@@ -160,7 +168,7 @@
   function svg(tag, attrs, ...children) {
     const el = document.createElementNS(SVG, tag);
     for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, v);
-    el.append(...children);
+    el.append(...children.flat().filter((c) => c !== null && c !== undefined && c !== false));
     return el;
   }
 
@@ -181,7 +189,9 @@
    * address to try a sky out.
    */
   function skyState(house, status, isToday) {
-    const state = {phase: 'day', sun: null, condition: 'fair', temp: 'mild', weather: null};
+    const state = {phase: 'day', sun: null, condition: 'fair', temp: 'mild', weather: null,
+      windKph: 0, windDir: 1, smoke: null, aurora: 0, rainbow: false, meteors: false,
+      moon: moonPhase(new Date()), southern: Boolean(status?.southern)};
     if (isToday) {
       const hour = Number(new Date().toLocaleTimeString('en-GB', {timeZone: house.timezone, hour: '2-digit', hourCycle: 'h23'}).slice(0, 2));
       state.phase = hour < 5 ? 'night' : hour < 9 ? 'dawn' : hour < 17 ? 'day' : hour < 21 ? 'dusk' : 'night';
@@ -189,6 +199,12 @@
       const now = Date.now();
       if (w && now - Date.parse(w.observedAt) < WEATHER_STALE_MS) {
         state.weather = w;
+        state.windKph = w.windKph ?? 0;
+        // Wind from the west blows the clouds to the right.
+        if (Number.isFinite(w.windFromDeg)) state.windDir = Math.sin((w.windFromDeg * Math.PI) / 180) > 0 ? -1 : 1;
+        state.smoke = w.smoke ?? null;
+        state.aurora = w.aurora ?? 0;
+        state.rainbow = Boolean(w.rainEndedAt) && now - Date.parse(w.rainEndedAt) < 45 * 60 * 1000;
         state.condition = CONDITIONS.includes(w.condition) ? w.condition : 'cloudy';
         state.temp = tempBand(w.temperatureC);
         state.phase = 'night';
@@ -208,10 +224,50 @@
     if (q.get('sun') !== null && !Number.isNaN(Number(q.get('sun')))) state.sun = Number(q.get('sun'));
     if (CONDITIONS.includes(q.get('weather'))) state.condition = q.get('weather');
     if (q.get('temp') !== null && !Number.isNaN(Number(q.get('temp')))) state.temp = tempBand(Number(q.get('temp')));
+    if (isToday) {
+      const monthDay = new Date().toLocaleDateString('en-CA', {timeZone: house.timezone}).slice(5);
+      state.meteors = METEOR_NIGHTS.includes(monthDay);
+    }
+    // More switches for trying a sky out: ?wind=40 ?smoke=haze|smoke ?aurora=1 ?rainbow=1 ?meteors=1 ?moon=0.5
+    const num = (name) => (q.get(name) !== null && q.get(name) !== '' && !Number.isNaN(Number(q.get(name))) ? Number(q.get(name)) : null);
+    if (num('wind') !== null) state.windKph = num('wind');
+    if (['haze', 'smoke'].includes(q.get('smoke'))) state.smoke = q.get('smoke');
+    if (num('aurora') !== null) state.aurora = Math.min(1, Math.max(0, num('aurora')));
+    if (q.has('rainbow')) state.rainbow = true;
+    if (q.has('meteors')) state.meteors = true;
+    if (num('moon') !== null) state.moon = ((num('moon') % 1) + 1) % 1;
+    // What can actually be seen: nothing in the night sky shows through a blanket of cloud.
+    const clearNight = state.phase === 'night' && !OVERCAST.includes(state.condition);
+    state.aurora = clearNight ? state.aurora : 0;
+    state.meteors = clearNight && state.meteors;
+    state.rainbow = state.rainbow && state.phase !== 'night' && !['rain', 'thunder', 'snow', 'fog'].includes(state.condition);
     return state;
   }
 
-  const skyClass = (state) => `sky sky-${state.phase} wx-${state.condition} temp-${state.temp}${state.sun !== null && state.phase !== 'night' ? ' has-sun' : ''}`;
+  const skyClass = (state) => `sky sky-${state.phase} wx-${state.condition} temp-${state.temp}${state.sun !== null && state.phase !== 'night' ? ' has-sun' : ''}${state.smoke ? ` air-${state.smoke}` : ''}`;
+
+  // The nights around the peak of the two big meteor showers of the year: the Perseids and the Geminids.
+  const METEOR_NIGHTS = ['08-11', '08-12', '08-13', '12-13', '12-14'];
+
+  /** How far the moon is through its month: 0 new, 0.25 first quarter, 0.5 full, 0.75 last quarter. */
+  function moonPhase(date) {
+    const NEW_MOON_2000 = 2451550.1; // Julian date of the new moon of 6 January 2000
+    const days = date.getTime() / 86400000 + 2440587.5 - NEW_MOON_2000;
+    return (((days / 29.530588853) % 1) + 1) % 1;
+  }
+
+  /**
+   * The dark part of the moon, drawn over the bright disc: bounded by the dark edge of
+   * the moon and the curved line between light and dark. In the north a growing moon
+   * is lit on the right; in the south, on the left.
+   */
+  function moonShadow(phase, southern) {
+    const waning = phase > 0.5;
+    const p = waning ? 1 - phase : phase;
+    const rx = (50 * Math.abs(Math.cos(2 * Math.PI * p))).toFixed(1);
+    const d = `M50 0 A50 50 0 0 0 50 100 A${rx} 50 0 0 ${p < 0.25 ? 0 : 1} 50 0 Z`;
+    return svg('svg', {class: `moon-shadow${waning !== southern ? ' is-flipped' : ''}`, viewBox: '0 0 100 100'}, svg('path', {d}));
+  }
 
   /** Where the sun sits: it rises on the left, is highest at midday and sets on the right. */
   function sunStyle(state) {
@@ -225,7 +281,8 @@
   function weatherLine(w) {
     if (!w) return null;
     const t = w.temperatureC < 0 ? `−${Math.abs(w.temperatureC)}` : String(w.temperatureC);
-    return h('p', {class: 'weather-now'}, `${w.summary}, ${t}°C right now`);
+    const air = w.smoke === 'smoke' ? ', smoky air' : w.smoke === 'haze' ? ', hazy air' : '';
+    return h('p', {class: 'weather-now'}, `${w.summary}${air}, ${t}°C right now`);
   }
 
   const cloud = (cls) => svg('svg', {class: `cloud ${cls}`, viewBox: '0 0 200 80'},
@@ -237,19 +294,31 @@
 
   /** The picture behind the title: sun or moon, weather, and two hills. Decoration only. */
   function scene(state) {
-    const stars = [[8, 18], [17, 44], [29, 12], [41, 30], [52, 9], [63, 38], [71, 16], [84, 28], [93, 10], [36, 55], [58, 58], [88, 52]];
+    const stars = [[8, 18], [17, 44], [29, 12], [41, 30], [52, 9], [63, 38], [71, 16], [84, 28], [93, 10], [36, 55], [58, 58], [88, 52],
+      [4, 36], [13, 7], [23, 27], [33, 40], [47, 20], [56, 33], [67, 6], [76, 44], [81, 5], [96, 34], [44, 48], [26, 52]];
     const c = state.condition;
     const night = state.phase === 'night';
-    const clouds = OVERCAST.includes(c)
+    const cloudSet = () => h('div', {class: 'cloud-set'}, OVERCAST.includes(c)
       ? [...BANK.map(([x, y, size], i) => { const el = cloud('cloud-bank'); el.setAttribute('style', `left:${x}%;top:${y}%;--size:${size};--i:${i}`); return el; }), cloud('cloud-b'), cloud('cloud-c')]
       : c === 'clear' ? (night ? [] : [cloud('cloud-c')])
       : c === 'partly-cloudy' ? [cloud('cloud-a'), cloud('cloud-b'), cloud('cloud-c'), cloud('cloud-d')]
-      : night ? [] : [cloud('cloud-a'), cloud('cloud-b'), cloud('cloud-c')];
+      : night ? [] : [cloud('cloud-a'), cloud('cloud-b'), cloud('cloud-c')]);
+    // In a real wind the clouds stop idling and cross the sky, faster the harder it blows.
+    // Two identical sets follow each other, so the sky never empties.
+    const blowing = state.windKph >= 20;
+    const clouds = h('div', {class: `clouds${blowing ? ' is-blowing' : ''}`, style: blowing ? `--blow:${Math.max(22, Math.round(2600 / state.windKph))}s;--dir:${state.windDir}` : null},
+      h('div', {class: 'cloud-track'}, cloudSet(), blowing ? cloudSet() : null));
+    const full = Math.abs(state.moon - 0.5) < 0.03;
     return h('div', {class: 'scene', 'aria-hidden': 'true'},
-      h('div', {class: 'orb'}),
+      h('div', {class: `orb${night ? ' has-moon' : ''}`, style: night ? `--lit:${((1 - Math.cos(2 * Math.PI * state.moon)) / 2).toFixed(2)}` : null}, night && !full ? moonShadow(state.moon, state.southern) : null),
       night ? stars.map(([x, y], i) => h('span', {class: 'star', style: `left:${x}%;top:${y}%;--i:${i}`})) : null,
+      state.aurora ? h('div', {class: 'aurora', style: `--a:${(0.45 + state.aurora * 0.55).toFixed(2)}`}, h('i'), h('i'), h('i')) : null,
+      state.meteors ? [[18, 8, 0], [46, 4, 4.3], [70, 12, 8.1]].map(([x, y, delay]) => h('span', {class: 'meteor', style: `left:${x}%;top:${y}%;--delay:${delay}s`})) : null,
+      state.rainbow ? svg('svg', {class: `rainbow${(state.sun ?? 0.7) > 0.5 ? '' : ' on-right'}`, viewBox: '0 0 200 100'},
+        ['#e2574c', '#f0913a', '#f4d03f', '#5cb85c', '#4a90d9', '#8e6bbf'].map((colour, i) => svg('path', {d: `M${10 + i * 4} 100 A${90 - i * 4} ${90 - i * 4} 0 0 1 ${190 - i * 4} 100`, stroke: colour}))) : null,
       h('div', {class: 'veil'}),
       clouds,
+      state.smoke ? h('div', {class: 'smoke'}) : null,
       c === 'rain' || c === 'thunder' ? h('div', {class: 'rain'}) : null,
       c === 'drizzle' ? h('div', {class: 'rain rain-light'}) : null,
       c === 'snow' ? [h('div', {class: 'snow'}), h('div', {class: 'snow snow-far'})] : null,
@@ -315,7 +384,42 @@
       h('i', {class: 'sparkle sparkle-a'}), h('i', {class: 'sparkle sparkle-b'}));
   }
 
-  function perch(birds) {
+  /**
+   * Birds in the distance. A skein of geese crosses when geese were heard today; a
+   * cloud of starlings wheels about on a day full of starlings.
+   */
+  function flocks(birds, sky) {
+    if (!sky) return null;
+    const want = new URLSearchParams(location.search).get('flock');
+    const geese = want === 'geese' || birds.some((b) => /\bgoose\b/i.test(b.commonName));
+    const starlings = want === 'starlings' || birds.some((b) => /starling/i.test(b.commonName) && b.detectionCount >= 25);
+    if (!geese && !(starlings && sky.phase !== 'night')) return null;
+    const goose = (x, y, i) => svg('svg', {class: 'goose', viewBox: '0 0 40 16', style: `left:${x}rem;top:${y}rem;--i:${i}`},
+      svg('path', {d: 'M1 9 Q10 0 19 8 Q21 9.5 23 8 Q31 1 39 6 Q31 4 24 11 Q21 13.5 18 11 Q10 5 1 9 Z'}));
+    // A lopsided V, as real skeins are: five down one arm, three down the other.
+    const skein = [[0, 0], [-1.5, 0.75], [-3, 1.5], [-4.5, 2.25], [-6, 3], [-1.6, -0.7], [-3.2, -1.4], [-4.8, -2.1]];
+    // Pseudo-random but the same on every visit, so the flock does not jump on a refresh.
+    const rnd = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+    return h('div', {class: 'flocks', 'aria-hidden': 'true'},
+      geese ? h('div', {class: 'skein'}, skein.map(([x, y], i) => goose(x, y, i))) : null,
+      starlings && sky.phase !== 'night' ? h('div', {class: 'murmuration'}, Array.from({length: 46}, (_, i) => {
+        // Denser in the middle, like the real thing.
+        const r = Math.pow(rnd(i + 1), 0.7), a = rnd(i + 50) * Math.PI * 2;
+        return h('i', {style: `left:${(50 + Math.cos(a) * r * 46).toFixed(1)}%;top:${(50 + Math.sin(a) * r * 40).toFixed(1)}%;--dx:${((rnd(i + 9) - 0.5) * 2.4).toFixed(2)}rem;--dy:${((rnd(i + 21) - 0.5) * 1.3).toFixed(2)}rem;--t:${(2.2 + rnd(i + 33) * 2.4).toFixed(2)}s`});
+      })) : null);
+  }
+
+  /** A bird that keeps night hours stays awake after dark while the others sleep. */
+  const nightBird = (b) => /\b(owl|nighthawk|nightjar|poorwill|night heron)\b/i.test(b.commonName);
+  const restless = (b) => /hummingbird/i.test(b.commonName);
+
+  /**
+   * The birds on the branch.
+   * @param {any[]} birds
+   * @param {{phase: string, condition: string, temp: string, weather: any}} [sky] today's sky, so the birds
+   *   can sleep after dark and react to cold, rain and wind
+   */
+  function perch(birds, sky) {
     // Who gets a place on the branch: any bird that is new or rare at this house first
     // (new before rare, rarest first), then the day's most frequent visitors.
     const special = birds.filter((b) => b.firstEver || b.rare)
@@ -325,14 +429,26 @@
     const shown = [...special, ...regulars].filter(perches).slice(0, 6);
     if (shown.length === 0) return null;
     const pics = shown.map((b) => art[b.speciesKey]);
-    return h('div', {class: 'perch wrap', 'aria-hidden': 'true'},
+    const night = sky?.phase === 'night';
+    const windKph = sky?.windKph ?? 0;
+    // A breeze under 10 km/h moves nothing; a gale tops out at a gentle rock.
+    const sway = windKph < 10 ? 0 : Math.min(1.5, windKph / 32);
+    const mood = `${night ? ' is-night' : ''}${sky?.temp === 'freezing' ? ' is-freezing' : ''}${['rain', 'drizzle', 'thunder'].includes(sky?.condition) ? ' is-wet' : ''}${sway ? ' is-windy' : ''}${sky?.condition === 'snow' ? ' is-snowy' : ''}`;
+    return h('div', {class: `perch wrap${mood}`, 'aria-hidden': 'true', style: sway ? `--sway:${sway.toFixed(2)}deg;--gust:${(5.2 - sway * 1.6).toFixed(2)}s` : null},
       // Four birds fit on a phone and six on a wider screen; each gets its own totals.
       h('div', {class: 'perch-birds', style: `${rowVars(pics, 4, '4')};${rowVars(pics, 6, '6')}`}, shown.map((b, i) => {
         const pic = art[b.speciesKey];
         const size = sizeOf(pic).toFixed(3);
         // Every third bird faces the other way, so the row looks like a real gathering.
-        return h('a', {class: `perch-bird${i % 3 === 1 ? ' faces-left' : ''}${b.firstEver ? ' is-new' : ''}`, href: `#${b.speciesKey}`, tabindex: '-1', 'data-name': `${b.commonName}${b.firstEver ? ', first visit' : b.rare ? ', a rare visitor' : ''}`, style: `--i:${i};--s:${size};--b:${pic.baseline ?? 0.9}`},
-          h('img', {src: pic.url, alt: '', decoding: 'async', width: 512, height: 512}),
+        const asleep = night && !nightBird(b);
+        const state = `${asleep ? ' is-asleep' : ''}${night && !asleep ? ' is-night-bird' : ''}${restless(b) ? ' is-restless' : ''}`;
+        return h('a', {class: `perch-bird${i % 3 === 1 ? ' faces-left' : ''}${b.firstEver ? ' is-new' : ''}${state}`, href: `#${b.speciesKey}`, tabindex: '-1', 'data-key': b.speciesKey, 'data-name': `${b.commonName}${b.firstEver ? ', first visit' : b.rare ? ', a rare visitor' : ''}${asleep ? ', asleep' : ''}`, style: `--i:${i};--s:${size};--b:${pic.baseline ?? 0.9}`},
+          // The rig is what moves; its bottom edge is the bird's feet.
+          h('span', {class: 'rig'},
+            h('img', {class: 'pose pose-perched', src: pic.url, alt: '', decoding: 'async', width: 512, height: 512}),
+            // The same bird, drawn asleep in the same frame, swapped in after dark.
+            asleep && pic.poses?.asleep ? h('img', {class: 'pose pose-asleep', src: pic.poses.asleep.url, alt: '', decoding: 'async', width: 512, height: 512}) : null,
+            asleep ? h('span', {class: 'zzz'}, h('i', null, 'z'), h('i', null, 'z'), h('i', null, 'z')) : null),
           b.firstEver ? newSticker('sticker-perch') : null);
       })),
       h('div', {class: 'branch'}, leaf('leaf-a'), leaf('leaf-b'), leaf('leaf-c')),
@@ -373,6 +489,16 @@
     return h('footer', {class: 'foot'}, h('div', {class: 'wrap'},
       time ? h('p', null, h('strong', null, `Last checked at ${time}.`), ' This page looks for new birds every few minutes.') : null,
       h('p', null, 'A small listener in the garden names each bird by its song. Now and then it gets one wrong.'),
+      // The birds and the sky move. Anyone who would rather they kept still can say so here.
+      matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? h('p', null, 'The birds and the sky are keeping still, because this device asks for less movement.')
+        : h('p', {class: 'motion-switch'},
+            motionOn() ? 'The birds and the sky move. ' : 'The birds and the sky are keeping still. ',
+            h('button', {type: 'button', class: 'text-button', onclick: () => {
+              try { localStorage.setItem(MOTION_KEY, motionOn() ? 'off' : 'on'); } catch { /* private browsing: the choice lasts for this page only */ }
+              applyMotion();
+              render(true);
+            }}, motionOn() ? 'Keep them still' : 'Let them move')),
       weather ? h('p', null, h('a', {href: 'https://open-meteo.com/', rel: 'noopener'}, weather.credit || 'Weather data by Open-Meteo.com'), '.') : null,
       Object.values(art).some((a) => a.kind === 'photo') ? h('p', null, 'Bird photographs are from ', h('a', {href: 'https://www.wikipedia.org/', rel: 'noopener'}, 'Wikipedia'), '; each bird\'s page links to its source.') : null));
   }
@@ -463,12 +589,13 @@
     return [
       h('header', {class: skyClass(sky), style: sunStyle(sky)},
         scene(sky),
+        flocks(shown.birds, isToday ? sky : null),
         houseTabs(house.id),
         h('div', {class: 'day-title wrap'},
           h('p', {class: 'date'}, longDate(day.date)),
           title,
           weatherLine(sky.weather)),
-        perch(shown.birds)),
+        perch(shown.birds, isToday ? sky : null)),
       h('div', {class: 'wrap'},
         offlineNote(house, status),
         quiet ? h('h2', {class: 'section-title'}, `Here is who came by ${dayName(shown.date, today)}`) : null,
@@ -614,6 +741,198 @@
     ];
   }
 
+  // ---- birds that behave like birds ------------------------------------------------
+  //
+  // Everything here is decoration: with reduced motion (or ?still=1) none of it runs
+  // and the birds simply stand, or sleep, where they are.
+  //
+  // Each bird is one flat drawing, so the whole bird moves, hinged at its feet. A bird
+  // that also has flight drawings (two ends of a wingbeat) can fly in and, if it is a
+  // hummingbird, hover.
+
+  const calmNow = () => matchMedia('(prefers-reduced-motion: reduce)').matches || document.documentElement.classList.contains('is-still');
+  const pick = (list) => list[Math.floor(Math.random() * list.length)];
+  const between = (lo, hi) => lo + Math.random() * (hi - lo);
+
+  /** One small movement each, as keyframes for the rig. `d` is +1 for a bird facing right, -1 facing left. */
+  const MOVES = {
+    hop: (d) => ({ms: 520, frames: [
+      {transform: 'none'}, {transform: 'scale(1.05, 0.93)', offset: 0.16},
+      {transform: 'translateY(-26%) scale(0.97, 1.04)', offset: 0.5, easing: 'ease-in'},
+      {transform: 'scale(1.06, 0.92)', offset: 0.84}, {transform: 'none'}]}),
+    bob: (d) => ({ms: 420, frames: [{transform: 'none'}, {transform: `rotate(${9 * d}deg)`, offset: 0.4}, {transform: `rotate(${-2 * d}deg)`, offset: 0.75}, {transform: 'none'}]}),
+    look: (d) => ({ms: 1500, frames: [{transform: 'none'}, {transform: `rotate(${-6 * d}deg)`, offset: 0.14}, {transform: `rotate(${-6 * d}deg)`, offset: 0.72}, {transform: 'none', offset: 0.86}, {transform: 'none'}]}),
+    shuffle: (d) => ({ms: 900, frames: [
+      {transform: 'none'}, {transform: `translate(${7 * d}%, -7%)`, offset: 0.15}, {transform: `translate(${14 * d}%, 0)`, offset: 0.3},
+      {transform: `translate(${14 * d}%, 0)`, offset: 0.62}, {transform: `translate(${7 * d}%, -7%)`, offset: 0.78}, {transform: 'none'}]}),
+    ruffle: () => ({ms: 700, frames: [
+      {transform: 'none'}, {transform: 'scale(1.07, 1.03) rotate(-2deg)', offset: 0.2}, {transform: 'scale(1.08, 1.03) rotate(2deg)', offset: 0.4},
+      {transform: 'scale(1.07, 1.03) rotate(-2deg)', offset: 0.6}, {transform: 'scale(1.03, 1.01) rotate(1deg)', offset: 0.8}, {transform: 'none'}]}),
+    // Shaking the rain off: a quick twist one way and the other.
+    shake: () => ({ms: 560, frames: [0, -7, 7, -6, 6, -4, 3, 0].map((r) => ({transform: `rotate(${r}deg)`}))}),
+    shiver: () => ({ms: 480, frames: [0, 1.6, -1.6, 1.4, -1.4, 1, -1, 0].map((x) => ({transform: `translateX(${x}%) scale(1.03, 1.01)`}))}),
+  };
+
+  /**
+   * Two drawings of a bird in flight, stacked so the body stays put while they swap.
+   * @param {{flyUp: any, flyDown: any}} poses
+   * @param {number} width on-screen width of the bird, bill to tail, in px
+   * @param {boolean} faceLeft
+   * @param {number} beatMs one whole wingbeat
+   */
+  function flyer(poses, width, faceLeft, beatMs) {
+    const frame = (pose, cls) => h('img', {class: `fly-frame ${cls}`, src: pose.url, alt: '', decoding: 'async',
+      style: `width:${width}px;top:${(-pose.bodyY * pose.ratio * width).toFixed(1)}px`});
+    return h('span', {class: `flyer${faceLeft ? ' faces-left' : ''}`, style: `--beat:${beatMs}ms;width:${width}px`},
+      frame(poses.flyUp, 'fly-up'), frame(poses.flyDown, 'fly-down'));
+  }
+
+  const beatFor = (key) => (/hummingbird/.test(key) ? 70 : (art[key]?.lengthCm ?? 20) > 40 ? 300 : (art[key]?.lengthCm ?? 20) > 24 ? 230 : 170);
+
+  /**
+   * A bird arrives: it flies in from off the side of the page and lands on its spot.
+   * @param {HTMLElement} root the .perch
+   * @param {HTMLElement} bird the .perch-bird, already in its place
+   */
+  function flyIn(root, bird) {
+    const rig = bird.querySelector('.rig');
+    const pic = art[bird.dataset.key];
+    if (!rig || !pic || calmNow()) return;
+    const faceLeft = bird.classList.contains('faces-left');
+    const box = root.getBoundingClientRect();
+    const spot = rig.getBoundingClientRect();
+    if (!spot.width) return;
+    // Arrive from the side the bird has its back to, so it flies the way it faces.
+    const fromX = faceLeft ? box.right + spot.width : box.left - spot.width * 1.5;
+    const dx = fromX - (spot.left + spot.width / 2);
+    const dy = -Math.min(260, Math.max(120, box.width * 0.22));
+    const ms = Math.min(2600, 1100 + Math.abs(dx) * 1.4);
+    const land = () => {
+      bird.classList.remove('is-arriving');
+      const m = MOVES.hop(1);
+      rig.animate(m.frames.slice(2), {duration: 340, easing: 'ease-out'});
+    };
+    bird.classList.add('is-arriving');
+    if (!pic.poses?.flyUp) {
+      // No flight drawings for this bird: it glides in as it is.
+      bird.classList.remove('is-arriving');
+      rig.animate([
+        {transform: `translate(${dx}px, ${dy}px) rotate(${faceLeft ? 8 : -8}deg)`, opacity: 0},
+        {opacity: 1, offset: 0.12},
+        {transform: `translate(${dx * 0.25}px, ${dy * 0.12}px) rotate(${faceLeft ? 3 : -3}deg)`, offset: 0.78, easing: 'ease-out'},
+        {transform: 'none'}], {duration: ms, easing: 'cubic-bezier(0.3, 0.1, 0.3, 1)'}).finished.then(() => rig.animate(MOVES.hop(1).frames.slice(2), {duration: 340})).catch(() => {});
+      return;
+    }
+    const sprite = flyer(pic.poses, spot.height * 0.95, faceLeft, beatFor(bird.dataset.key));
+    sprite.style.left = `${spot.left + spot.width / 2 - box.left}px`;
+    sprite.style.top = `${spot.top + spot.height * 0.5 - box.top}px`;
+    root.append(sprite);
+    sprite.animate([
+      {transform: `translate(${dx}px, ${dy}px)`},
+      // A last flare upward before the feet go down.
+      {transform: `translate(${dx * 0.12}px, ${-spot.height * 0.42}px)`, offset: 0.82, easing: 'ease-in-out'},
+      {transform: `translate(0, ${-spot.height * 0.08}px)`}], {duration: ms, easing: 'cubic-bezier(0.25, 0.1, 0.35, 1)'})
+      .finished.catch(() => {}).then(() => { sprite.remove(); land(); });
+  }
+
+  /** A hummingbird never just sits: it lifts off, hangs in the air with its wings a blur, and settles again. */
+  function hover(bird) {
+    const rig = bird.querySelector('.rig');
+    const pic = art[bird.dataset.key];
+    const spot = rig.getBoundingClientRect();
+    if (!pic?.poses?.flyUp || !spot.width) return rig.animate(MOVES.hop(1).frames, {duration: 420});
+    const faceLeft = bird.classList.contains('faces-left');
+    const sprite = flyer(pic.poses, spot.height * 0.95, faceLeft, 70);
+    sprite.classList.add('in-rig');
+    sprite.style.left = '50%';
+    sprite.style.top = '50%';
+    rig.append(sprite);
+    bird.classList.add('is-hovering');
+    const up = spot.height * between(0.35, 0.8);
+    const side = spot.width * between(-0.35, 0.35);
+    const ms = between(1500, 2600);
+    return sprite.animate([
+      {transform: 'translate(0, 0)'},
+      {transform: `translate(${side * 0.4}px, ${-up}px)`, offset: 0.18, easing: 'ease-in-out'},
+      {transform: `translate(${side}px, ${-up * 1.08}px)`, offset: 0.45, easing: 'ease-in-out'},
+      {transform: `translate(${side * 0.3}px, ${-up * 0.9}px)`, offset: 0.78, easing: 'ease-in'},
+      {transform: 'translate(0, 0)'}], {duration: ms})
+      .finished.catch(() => {}).then(() => { sprite.remove(); bird.classList.remove('is-hovering'); });
+  }
+
+  let stopBirds = () => {};
+
+  /**
+   * Bring a branch to life: every so often one awake bird does one small thing.
+   * Small birds fidget more than big ones; cold makes them shiver, rain makes them shake.
+   * @param {HTMLElement | null} root the .perch
+   */
+  function startBirds(root) {
+    stopBirds();
+    if (!root || calmNow() || typeof root.animate !== 'function') return;
+    const busy = new WeakSet();
+    let timer = null;
+    let onScreen = true;
+    const watcher = 'IntersectionObserver' in window ? new IntersectionObserver((es) => { onScreen = es[es.length - 1].isIntersecting; }) : null;
+    watcher?.observe(root);
+    const wet = root.classList.contains('is-wet');
+    const freezing = root.classList.contains('is-freezing');
+    const act = () => {
+      timer = setTimeout(act, between(700, 2100));
+      if (document.hidden || !onScreen) return;
+      const awake = [...root.querySelectorAll('.perch-bird:not(.is-asleep):not(.is-arriving)')].filter((b) => b.offsetParent && !busy.has(b));
+      if (!awake.length) return;
+      // A chickadee is picked far more often than a heron.
+      const weights = awake.map((b) => (b.classList.contains('is-restless') ? 5 : 1) * Math.max(0.35, 22 / (art[b.dataset.key]?.lengthCm ?? 22)));
+      let roll = Math.random() * weights.reduce((t, w) => t + w, 0);
+      const bird = awake.find((_, i) => (roll -= weights[i]) <= 0) ?? awake[0];
+      const rig = bird.querySelector('.rig');
+      const d = bird.classList.contains('faces-left') ? -1 : 1;
+      const big = (art[bird.dataset.key]?.lengthCm ?? 20) > 40;
+      let done;
+      if (bird.classList.contains('is-restless') && Math.random() < 0.7) done = hover(bird);
+      else {
+        const options = bird.classList.contains('is-night-bird') ? ['look', 'look', 'bob']
+          : wet && Math.random() < 0.5 ? ['shake']
+          : freezing && Math.random() < 0.5 ? ['shiver', 'ruffle']
+          : big ? ['look', 'look', 'bob', 'shuffle', 'ruffle']
+          : ['hop', 'hop', 'bob', 'look', 'shuffle', 'ruffle'];
+        const m = MOVES[pick(options)](d);
+        done = rig.animate(m.frames, {duration: m.ms * (big ? 1.25 : 1), easing: 'ease-in-out'}).finished;
+      }
+      busy.add(bird);
+      Promise.resolve(done).catch(() => {}).then(() => busy.delete(bird));
+    };
+    timer = setTimeout(act, 1400);
+    stopBirds = () => {
+      clearTimeout(timer);
+      watcher?.disconnect();
+      for (const el of root.querySelectorAll('.flyer')) el.remove();
+      stopBirds = () => {};
+    };
+  }
+
+  /** Which birds were on which branch at the last look, so a newcomer can be flown in. */
+  let lastPerch = {page: '', keys: new Set()};
+
+  /** After each render: start the fidgeting, and fly in any bird that was not there a moment ago. */
+  function wakeBirds(pageKey, quiet) {
+    const root = app.querySelector('.perch');
+    const birds = root ? [...root.querySelectorAll('.perch-bird')] : [];
+    const keys = new Set(birds.map((b) => b.dataset.key));
+    const demo = new URLSearchParams(location.search).get('demo') === 'arrive' && quiet !== true;
+    const arrivals = demo ? birds
+      : quiet === true && lastPerch.page === pageKey ? birds.filter((b) => !lastPerch.keys.has(b.dataset.key)) : [];
+    lastPerch = {page: pageKey, keys};
+    startBirds(root);
+    if (!root || calmNow()) return;
+    if (demo) root.classList.add('is-demo');
+    arrivals.filter((b) => b.offsetParent).forEach((b, i) => {
+      b.classList.add('is-arriving');
+      setTimeout(() => { if (b.isConnected) flyIn(root, b); }, (demo ? 900 : 300) + i * (demo ? 1300 : 700));
+    });
+  }
+
   // ---- routing ---------------------------------------------------------------
 
   // The sky only animates while it is on screen.
@@ -630,6 +949,8 @@
       if (!stations.length) {
         const [s, a] = await Promise.all([feed('stations.json'), feed('illustrations.json').catch(() => ({illustrations: {}}))]);
         stations = s.stations;
+        siteAnimations = s.site?.animations !== false;
+        applyMotion();
         art = a.illustrations || {};
       }
       // On a house's own address the path starts after the house; elsewhere the first part names it.
@@ -646,7 +967,9 @@
       const keepScroll = quiet === true ? window.scrollY : null;
       app.classList.toggle('is-refresh', quiet === true);
       skyWatcher?.disconnect();
+      stopBirds();
       app.replaceChildren(...page.filter(Boolean));
+      wakeBirds(location.pathname, quiet);
       for (const sky of app.querySelectorAll('.sky')) skyWatcher?.observe(sky);
       if (keepScroll !== null) window.scrollTo({top: keepScroll, behavior: 'instant'});
       if (!house) isToday = true;

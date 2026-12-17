@@ -8,6 +8,8 @@
     "birds": "bin/birds.js"
   },
   "scripts": {
+    "setup": "node bin/birds.js setup",
+    "start": "node bin/birds.js start",
     "collect": "node bin/birds.js collect",
     "sync": "node bin/birds.js sync",
     "admin": "node bin/birds.js admin",

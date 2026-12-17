@@ -7,7 +7,12 @@
 #   /detections-since.php?since=<rowid>&limit=<n>   every row after a cursor
 #   /recent-detections.php?hours=<n>                a rolling window
 #
-# Run it on the Pi, from this folder:
+# Run it on the Pi. Either straight from GitHub:
+#
+#   curl -fsSL https://raw.githubusercontent.com/cmall/birdnet-flock/main/birdnet-pi/install.sh | bash
+#   curl -fsSL .../install.sh | bash -s -- --token      (with options)
+#
+# or from this folder:
 #
 #   ./install.sh                 install or update
 #   ./install.sh --token         also require a shared secret (one is generated)
@@ -22,7 +27,9 @@
 #           --web-root PATH   BirdNET-Pi's web root     (default: read from Caddy)
 set -euo pipefail
 
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-.}")" && pwd)"
+# Where the files are fetched from when install.sh is run by itself (curl | bash).
+SOURCE_URL="${FLOCK_SOURCE_URL:-https://raw.githubusercontent.com/cmall/birdnet-flock/main/birdnet-pi}"
 DEST="${HOME}/birdnet-flock"
 WEB_ROOT=""
 TOKEN_MODE="keep"   # keep | set | off
@@ -38,7 +45,13 @@ while [ $# -gt 0 ]; do
       TOKEN_MODE="set"
       if [ $# -gt 1 ] && [ "${2#--}" = "$2" ]; then TOKEN="$2"; shift 2; else shift; fi ;;
     --no-token) TOKEN_MODE="off"; shift ;;
-    -h|--help) sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)
+      echo "birdnet-flock add-on for BirdNET-Pi. Options:"
+      echo "  --token [VALUE]   require a shared secret (generated if no value is given)"
+      echo "  --no-token        stop requiring the secret"
+      echo "  --dir PATH        where to keep the files (default ~/birdnet-flock)"
+      echo "  --web-root PATH   BirdNET-Pi's web root (default: read from Caddy)"
+      exit 0 ;;
     *) echo "Unknown option: $1 (try --help)" >&2; exit 2 ;;
   esac
 done
@@ -52,6 +65,19 @@ if [ ! -d "$WEB_ROOT" ]; then
   echo "Can't find BirdNET-Pi's web root (looked at: $WEB_ROOT)." >&2
   echo "Find it with:  grep -E '^\\s*root ' $CADDYFILE   then re-run with --web-root PATH" >&2
   exit 1
+fi
+
+# --- run by itself (curl | bash)? fetch the other files first -----------------------
+if [ ! -f "$HERE/${FILES[0]}" ]; then
+  command -v curl >/dev/null 2>&1 || { echo "curl is needed to download the add-on." >&2; exit 1; }
+  HERE="$(mktemp -d)"
+  trap 'rm -rf "$HERE"' EXIT
+  echo "Downloading the add-on ..."
+  for f in "${FILES[@]}" uninstall.sh; do
+    curl -fsSL -m 30 "$SOURCE_URL/$f" -o "$HERE/$f" || { echo "Could not download $f from $SOURCE_URL" >&2; exit 1; }
+  done
+  # A web page instead of the file (a typo in the address, a private repo) must not be installed.
+  grep -q '<?php' "$HERE/${FILES[0]}" || { echo "The download from $SOURCE_URL is not the add-on." >&2; exit 1; }
 fi
 
 # --- copy the endpoints and link them in ----------------------------------------
@@ -98,10 +124,11 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 echo
-echo "Add this station to the collector's stations.json with \"baseUrl\" set to this Pi's address."
+echo "Next, on the computer that runs the family site:  node bin/birds.js setup"
+echo "and give it this Pi's web address when it asks."
 if [ -n "$TOKEN" ]; then
-  echo "This station requires a token. In the collector's .env set, for a station with the id my-station:"
-  echo "  BIRD_STATION_TOKEN_MY_STATION=$TOKEN"
+  echo "This station requires a token. Setup will ask for it:"
+  echo "  $TOKEN"
 else
   echo "Anyone who can reach this Pi's web address can read its detections. To require a"
   echo "shared secret, re-run with --token (or put the station behind your own access control)."

@@ -187,10 +187,14 @@ export function createFeedWriter({db, cc, stations}) {
       await writeJson(path.join(cc.feedDir, 'stations.json'), {
         apiVersion: FEED_API_VERSION,
         generatedAt: now.toISOString(),
+        // Choices the person running the site has made for every reader.
+        site: {animations: cc.siteAnimations !== false},
         stations: stations.map((s) => {
           const st = db.getStation(s.id);
           return {
             ...stationInfo(s),
+            // Which half of the world, for the seasons and the moon. The position itself is not published.
+            southern: s.latitude !== null && s.latitude < 0,
             // Reached on the latest attempt? The site shows a quiet line when not.
             online: Boolean(st?.lastReachedAt) && !st?.lastError,
             lastReachedAt: st?.lastReachedAt ?? null,

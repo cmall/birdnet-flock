@@ -5,6 +5,8 @@ stores the detections in a SQLite database on the server, and writes static JSON
 feeds for the family site. The browser never talks to a Pi.
 
 ```
+birds setup                   question-and-answer set-up
+birds start                   serve the site and poll the stations, in one program
 birds collect                 poll every station, then write the feeds (cron target)
 birds collect --rebuild       also rewrite every day and species file
 birds collect --no-wikipedia  skip Wikipedia lookups
@@ -15,13 +17,72 @@ native module to build). The other `birds` commands still run on Node 20.
 
 ## Set up
 
-1. Copy `stations.example.json` to `data/stations.json` and edit it. `data/` is
-   git-ignored and outside the webroot.
-2. Set `BIRD_FEED_DIR` to a folder the web server serves, and
+`node bin/birds.js setup` asks a few questions and does all of this for you; see
+the README. `node bin/birds.js start` then serves the site and polls the stations
+every five minutes (`BIRD_SITE_PORT`, default 8080; `BIRD_COLLECT_EVERY_MINUTES`,
+default 5), so no web server or cron job is needed.
+
+By hand, or behind your own web server:
+
+1. Install the add-on on each Pi (below).
+2. Copy `stations.example.json` to `data/stations.json` and edit it. `data/` is
+   git-ignored and must stay outside the web root.
+3. Set `BIRD_FEED_DIR` to a folder the web server serves, and
    `BIRD_FEED_PUBLIC_BASE_URL` to its URL path (see `.env.example`).
-3. Install the cursor shim on each Pi (below).
-4. Add a cron line next to the existing sync, e.g. every 10 minutes:
-   `*/10 * * * * cd ~/birdnet-flock/birds && node bin/birds.js collect >> ~/birds-collect.log 2>&1`
+4. Schedule the collector, e.g. every 5 minutes (see `deploy/cron.example`):
+   `*/5 * * * * cd ~/birdnet-flock && node bin/birds.js collect >> ~/birdnet-flock-collect.log 2>&1`
+
+### Birds that move
+
+On today's page the birds on the branch fidget, sleep after dark (night birds such
+as owls stay awake), fluff up below zero, shake in the rain and rock with the wind.
+A bird heard while the page is open flies in. None of it runs for a reader who has
+asked their device for reduced motion, or with `?still=1`.
+
+Each bird is one flat drawing, so the whole bird moves. A bird can also have extra
+drawings of itself, which make it sleep and fly properly:
+
+| Pose | What it is |
+| --- | --- |
+| `asleep` | Head tucked, eyes shut, drawn in the same square frame as the perched drawing. |
+| `flyUp`, `flyDown` | The two ends of a wingbeat, trimmed to the bird, with `ratio` (height / width) and `bodyY` (the body line as a fraction of the height) so the body stays still while the wings swap. Always a pair. |
+
+Poses reach the site through `illustrations.json`, from either source:
+
+- the illustration API, as `image.poses` on a bird;
+- a local folder, `data/poses/` (`BIRD_POSES_DIR`): a `manifest.json` of
+  `{"<species-key>": {"asleep": {"file": "asleep.webp"}, "flyUp": {"file": "fly-up.webp", "ratio": 0.9, "bodyY": 0.74}, ...}}`
+  with the files in `data/poses/<species-key>/`. The collector copies them into
+  `<feeds>/poses/`. `src/assets/pose-prepare.js` turns a cut-out drawing into these files.
+
+`node bin/birds.js poses` draws the three poses for every bird in the illustration
+list that does not have them yet (about 16 US cents a bird at medium quality), checks
+each one, and keeps only those that pass. It honours `BIRD_GENERATION_DRY_RUN`. A bird
+that is later redrawn loses its poses until the command is run again.
+
+### The sky
+
+Besides the weather, the sky shows:
+
+| What | When | From |
+| --- | --- | --- |
+| The moon's real phase | Every night | Worked out from the date |
+| Shooting stars | Clear nights of the Perseids (11 to 13 August) and Geminids (13 and 14 December) | The date |
+| Northern or southern lights | Clear nights when the Kp index is high enough for the house's latitude | NOAA (`BIRD_AURORA_URL`) |
+| Smoke haze and an orange sun | Fine particles (PM2.5) of 35 µg/m³ or more | Open-Meteo air quality (`BIRD_AIR_URL`) |
+| A rainbow | For 45 minutes after rain stops, in daylight | The weather readings |
+| Clouds crossing the sky | Wind of 20 km/h or more, in the direction it blows | The weather readings |
+| Frost, or a cap of snow, on the branch | Below zero; while it snows | The weather readings |
+| A skein of geese; a cloud of starlings | Geese heard today; 25 or more starling detections today | The day's birds |
+
+### Turning movement off
+
+- A reader: the switch at the foot of every page ("Keep them still"), remembered on that device.
+- For everyone: `BIRD_SITE_ANIMATIONS=off` in `.env`. A reader can still turn it on for themselves.
+- A device set to reduce motion never gets movement.
+
+To try a scene: `?sky=night`, `?temp=-6`, `?weather=rain`, `?wind=45`, `?demo=arrive`,
+`?moon=0.5`, `?aurora=1`, `?meteors=1`, `?smoke=smoke`, `?rainbow=1`, `?flock=geese`, `?flock=starlings`.
 
 ### Station list
 

@@ -144,9 +144,18 @@ export function loadCollectorConfig(config, env = process.env) {
     // Left unset it is 'generated' when there is an API to read, otherwise 'wikipedia'.
     illustrations: /** @type {'generated' | 'wikipedia' | 'none' | ''} */ (str('BIRD_ILLUSTRATIONS', '')),
     illustrationsCacheFile: path.resolve(config.dataDir, 'illustrations-cache.json'),
+    // Extra poses kept locally (manifest.json + image files); copied into the feeds.
+    posesDir: path.resolve(config.dataDir, str('BIRD_POSES_DIR', 'poses')),
     // Weather and sun times for the family site's sky (Open-Meteo). 'off' disables.
     weatherUrl: str('BIRD_WEATHER_URL', 'https://api.open-meteo.com/v1/forecast'),
     weatherCacheFile: path.resolve(config.dataDir, 'weather-cache.json'),
+    // Extras for the sky, read with the weather. 'off' disables each.
+    //   air     fine particles, for a smoke haze (Open-Meteo air quality, no key)
+    //   aurora  the planetary Kp index, for the northern lights (NOAA, no key)
+    airUrl: str('BIRD_AIR_URL', 'https://air-quality-api.open-meteo.com/v1/air-quality'),
+    auroraUrl: str('BIRD_AURORA_URL', 'https://services.swpc.noaa.gov/products/noaa-planetary-k-index.json'),
+    // 'off' makes the family site stand still for everyone unless a reader turns movement on.
+    siteAnimations: str('BIRD_SITE_ANIMATIONS', 'on') !== 'off',
     // Cloudflare Access service token — SECRET, sent only to stations with "access": true.
     accessClientId: env.BIRD_ACCESS_CLIENT_ID || undefined,
     accessClientSecret: env.BIRD_ACCESS_CLIENT_SECRET || undefined,
@@ -177,7 +186,7 @@ export function loadCollectorConfig(config, env = process.env) {
 export async function loadStations(cc) {
   const raw = await readJson(cc.stationsFile, null);
   if (raw === null) {
-    throw new Error(`no station list at ${cc.stationsFile} — copy stations.example.json there and edit it`);
+    throw new Error(`no station list at ${cc.stationsFile} — run "node bin/birds.js setup" (or copy stations.example.json there and edit it)`);
   }
   return parseStations(raw);
 }

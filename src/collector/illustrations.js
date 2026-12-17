@@ -11,6 +11,7 @@
 
 import {fetchJson} from './http.js';
 import {readJson, writeJson} from '../util/json-file.js';
+import {cleanPoses} from './poses.js';
 
 /**
  * @typedef {Object} Illustration
@@ -22,6 +23,7 @@ import {readJson, writeJson} from '../util/json-file.js';
  * @property {string} [credit]      for photographs
  * @property {string} [pageUrl]     where a photograph came from
  * @property {number} [lengthCm]    typical body length, added by the collector (see body-lengths.js)
+ * @property {import('./poses.js').Poses} [poses]  extra drawings of the same bird: asleep, and two for flying
  */
 
 /** @param {any} json birds.json from the public bird API @returns {Record<string, Illustration>} */
@@ -38,6 +40,8 @@ export function mapIllustrations(json) {
       relativeScale: Number.isFinite(img.relativeScale) ? img.relativeScale : 1,
       kind: 'generated',
     };
+    const poses = cleanPoses(img.poses);
+    if (poses) out[b.speciesKey].poses = poses;
   }
   return out;
 }

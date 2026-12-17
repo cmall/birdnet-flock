@@ -2,6 +2,9 @@
 /**
  * birds CLI — the operational entry point for the bird-background worker.
  *
+ *   birds setup                             question-and-answer set-up of the family site
+ *   birds start                             serve the family site and poll the stations (no other web server needed)
+ *   birds poses [--species a,b] [--limit n] [--force]  draw asleep and flying poses for the birds (see docs/FLOCK.md)
  *   birds sync                              run the full 24h sync (cron target)
  *   birds refresh                           republish recent.json + the public API from the last sync (no spend)
  *   birds collect [--rebuild] [--no-wikipedia]  poll every station + write the family feeds (see COLLECTOR.md)
@@ -273,7 +276,161 @@ async function cmdRebaseline(args) {
   if (changed.length && !args['dry-run']) await refreshOutputs({config: raw, logger});
 }
 
+/** The terminal side of `birds setup`: plain numbered questions, no dependencies. */
+async function terminalIO() {
+  const readline = await import('node:readline');
+  const rl = readline.createInterface({input: process.stdin, crlfDelay: Infinity});
+  const lines = rl[Symbol.asyncIterator]();
+  const out = (/** @type {string} */ text) => process.stdout.write(text);
+  const line = async () => {
+    const next = await lines.next();
+    if (next.done) throw new Error('setup stopped before it finished; nothing more was typed. Run it again to pick up where you left off.');
+    return String(next.value);
+  };
+  /** @type {import('../src/setup/wizard.js').SetupIO} */
+  const io = {
+    say: (text = '') => out(text + '\n'),
+    ask: async (question, fallback) => {
+      out(`\n${question}${fallback ? ` [${fallback}]` : ''}\n> `);
+      const answer = (await line()).trim();
+      return answer === '' ? fallback ?? '' : answer;
+    },
+    choose: async (question, options, fallback = 0) => {
+      out(`\n${question}\n`);
+      options.forEach((option, i) => out(`  ${i + 1}. ${option}\n`));
+      for (;;) {
+        out(`Type a number [${fallback + 1}]\n> `);
+        const answer = (await line()).trim();
+        if (answer === '') return fallback;
+        const n = Number(answer);
+        if (Number.isInteger(n) && n >= 1 && n <= options.length) return n - 1;
+      }
+    },
+    confirm: async (question, fallback = false) => {
+      for (;;) {
+        out(`\n${question} (y/n) [${fallback ? 'y' : 'n'}]\n> `);
+        const answer = (await line()).trim().toLowerCase();
+        if (answer === '') return fallback;
+        if (answer === 'y' || answer === 'yes') return true;
+        if (answer === 'n' || answer === 'no') return false;
+      }
+    },
+  };
+  return {io, close: () => rl.close()};
+}
+
+async function cmdSetup() {
+  const os = await import('node:os');
+  const {spawn, spawnSync} = await import('node:child_process');
+  const {runSetup} = await import('../src/setup/wizard.js');
+  const root = path.join(__dirname, '..');
+  const {io, close} = await terminalIO();
+
+  const collect = () =>
+    new Promise((resolve) => {
+      // A fresh process, so it reads the .env that setup has just written.
+      const child = spawn(process.execPath, [path.join(root, 'bin', 'birds.js'), 'collect'], {
+        cwd: root,
+        stdio: ['ignore', 'inherit', 'inherit'],
+        env: {...process.env, BIRD_LOG_LEVEL: process.env.BIRD_LOG_LEVEL ?? 'warn', NODE_NO_WARNINGS: '1'},
+      });
+      child.on('error', () => resolve(false));
+      child.on('close', (code) => resolve(code === 0));
+    });
+
+  // Offer to schedule the collector only where there is a crontab to add to.
+  const listed = spawnSync('crontab', ['-l'], {encoding: 'utf8'});
+  const hasCrontab = !listed.error && (listed.status === 0 || /no crontab/i.test(listed.stderr ?? ''));
+  const addCron = !hasCrontab
+    ? undefined
+    : async (/** @type {string} */ cronLine) => {
+        const current = listed.status === 0 ? listed.stdout : '';
+        // Replace an earlier line for this same folder rather than adding a second one.
+        const marker = `cd ${root} && `;
+        const kept = current.split('\n').filter((l) => !(l.includes(marker) && l.includes('bin/birds.js collect')));
+        while (kept.length && kept[kept.length - 1] === '') kept.pop();
+        const written = spawnSync('crontab', ['-'], {input: [...kept, cronLine].join('\n') + '\n', encoding: 'utf8'});
+        return !written.error && written.status === 0;
+      };
+
+  try {
+    await runSetup({io, root, user: os.userInfo().username, home: os.homedir(), collect, addCron});
+  } finally {
+    close();
+  }
+}
+
+/** Serve the family site and keep its feeds fresh, in one process. */
+async function cmdStart() {
+  const {createSiteServer} = await import('../src/site-server.js');
+  const {runCollect} = await import('../src/collector/index.js');
+  const {loadCollectorConfig, loadStations} = await import('../src/collector/config.js');
+  const {config, logger} = ctx();
+  const cc = loadCollectorConfig(config);
+  await loadStations(cc); // fail now, with the "run setup" message, rather than on the first poll
+  const port = Number(process.env.BIRD_SITE_PORT || 8080);
+  const host = process.env.BIRD_SITE_HOST || '0.0.0.0';
+  const everyMinutes = Math.max(1, Number(process.env.BIRD_COLLECT_EVERY_MINUTES || 5));
+  const stamp = () => new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+  const server = createSiteServer({siteDir: path.join(__dirname, '..', 'site'), feedDir: cc.feedDir});
+  await new Promise((resolve, reject) => {
+    server.once('error', (err) => {
+      const code = /** @type {any} */ (err).code;
+      reject(new Error(code === 'EADDRINUSE' ? `port ${port} is already in use; set BIRD_SITE_PORT in .env to another one (or run setup again)`
+        : code === 'EACCES' ? `this account may not use port ${port}; choose one above 1024 (BIRD_SITE_PORT in .env)` : String(err)));
+    });
+    server.listen(port, host, () => resolve(undefined));
+  });
+  process.stdout.write(`${stamp()}  the family site is at http://localhost:${port}  (checking the stations every ${everyMinutes} min; Ctrl-C stops it)\n`);
+
+  let running = false;
+  const poll = async () => {
+    if (running) return; // a slow run must not pile up behind itself
+    running = true;
+    try {
+      const out = await runCollect({config, logger});
+      const down = out.stations.filter((s) => !s.ok);
+      const added = out.stations.reduce((n, s) => n + (s.ok ? s.inserted : 0), 0);
+      process.stdout.write(`${stamp()}  ${added} new detection${added === 1 ? '' : 's'}` +
+        (down.length ? `; could not reach ${down.map((s) => `${s.id} (${s.error})`).join(', ')}` : '') + '\n');
+    } catch (err) {
+      process.stderr.write(`${stamp()}  collect failed: ${/** @type {any} */ (err)?.message ?? err}\n`);
+    } finally {
+      running = false;
+    }
+  };
+  await poll();
+  setInterval(poll, everyMinutes * 60_000);
+}
+
+/** Draw the extra poses (asleep, flying) for birds that have a perched drawing. @param {Record<string, any>} args */
+async function cmdPoses(args) {
+  const {runPoses} = await import('../src/poses/generate.js');
+  const {loadCollectorConfig} = await import('../src/collector/config.js');
+  const {config, logger} = ctx();
+  const num = (/** @type {any} */ v) => (v === undefined || v === true ? undefined : Number(v));
+  const out = await runPoses({config, cc: loadCollectorConfig(config), logger, say: (line) => process.stdout.write(line + '\n')}, {
+    species: typeof args.species === 'string' ? args.species.split(',').map((s) => s.trim()).filter(Boolean) : undefined,
+    limit: num(args.limit),
+    parallel: num(args.parallel),
+    maxImages: num(args['max-images']),
+    force: Boolean(args.force),
+    model: typeof args.model === 'string' ? args.model : undefined,
+    quality: typeof args.quality === 'string' ? args.quality : undefined,
+  });
+  if (out.dryRun) return;
+  // GPT Image prices: $30 per million output tokens, $8 per million image input tokens.
+  const cost = (out.outputTokens * 30 + out.inputTokens * 8) / 1e6;
+  process.stdout.write(`poses done: ${out.made} of ${out.images} pictures kept, about $${cost.toFixed(2)}.\n`);
+  for (const s of out.skipped) process.stdout.write(`  left out: ${s.speciesKey} ${s.pose} (${s.reason})\n`);
+  if (out.skipped.length) process.stdout.write('Run the command again to retry the ones left out.\n');
+}
+
 const COMMANDS = {
+  poses: cmdPoses,
+  setup: cmdSetup,
+  start: cmdStart,
   sync: cmdSync,
   refresh: cmdRefresh,
   collect: cmdCollect,

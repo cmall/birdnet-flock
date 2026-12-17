@@ -18,6 +18,7 @@ import {createWikipedia} from './wikipedia.js';
 import {createClipCopier} from './clips.js';
 import {createFeedWriter} from './feeds.js';
 import {loadIllustrations} from './illustrations.js';
+import {publishLocalPoses} from './poses.js';
 import {loadWeather} from './weather.js';
 import {bodyLengthLookup} from './body-lengths.js';
 import {zonedToUtc, localDate, addDays} from './time.js';
@@ -177,6 +178,8 @@ export async function runCollect(deps, opts = {}) {
     const weather = await loadWeather({
       stations,
       url: cc.weatherUrl,
+      airUrl: cc.airUrl,
+      auroraUrl: cc.auroraUrl,
       cacheFile: cc.weatherCacheFile,
       fetchImpl,
       userAgent: cc.userAgent,
@@ -213,6 +216,16 @@ export async function runCollect(deps, opts = {}) {
       const lengthCm = lengthOf(s.sciName);
       if (lengthCm === null) sizeMissing.push(s.sciName);
       else if (illustrations[s.speciesKey]) illustrations[s.speciesKey] = {...illustrations[s.speciesKey], lengthCm};
+    }
+    // Extra poses kept in the data folder (asleep, flying) join the drawings they belong to.
+    // A photograph has no poses: only the same hand can draw the same bird again.
+    const localPoses = await publishLocalPoses({posesDir: cc.posesDir, feedDir: cc.feedDir, publicBase: cc.feedPublicBaseUrl, logger});
+    for (const [speciesKey, local] of Object.entries(localPoses)) {
+      const pic = illustrations[speciesKey];
+      if (!pic || pic.kind !== 'generated') continue;
+      // Poses drawn from an earlier version of the bird would not match it; leave them out until redrawn.
+      if (local.source && local.source !== pic.url) continue;
+      illustrations[speciesKey] = {...pic, poses: {...pic.poses, ...local.poses}};
     }
     await feeds.writeIllustrations(illustrations, now);
 

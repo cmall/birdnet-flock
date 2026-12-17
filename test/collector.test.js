@@ -169,7 +169,7 @@ test('wikipedia resolves through Wikidata, then the scientific name, then gives 
 test('collect: polls, backfills from the cursor, survives a dead station, writes feeds', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'collector-'));
   const config = loadConfig();
-  const cc = {...loadCollectorConfig(config, {}), feedDir: path.join(dir, 'feeds'), dbFile: ':memory:', wikipediaOverridesFile: path.join(dir, 'none.json'), pageSize: 2, weatherUrl: 'https://weather.test/v1/forecast', weatherCacheFile: path.join(dir, 'weather-cache.json'), illustrationsUrl: 'https://art.test/birds.json', illustrationsCacheFile: path.join(dir, 'art-cache.json')};
+  const cc = {...loadCollectorConfig(config, {}), feedDir: path.join(dir, 'feeds'), dbFile: ':memory:', wikipediaOverridesFile: path.join(dir, 'none.json'), pageSize: 2, weatherUrl: 'https://weather.test/v1/forecast', weatherCacheFile: path.join(dir, 'weather-cache.json'), illustrationsUrl: 'https://art.test/birds.json', illustrationsCacheFile: path.join(dir, 'art-cache.json'), airUrl: 'https://air.test/v1/air-quality', auroraUrl: 'https://kp.test/kp.json', posesDir: path.join(dir, 'poses')};
   const stations = parseStations([
     {id: 'home', label: 'Home', baseUrl: 'https://home.test', timezone: 'America/Toronto', color: '#b8336a', latitude: 43.6532, longitude: -79.3832},
     {id: 'parents', label: 'Parents', baseUrl: 'https://parents.test', timezone: 'America/Halifax', access: true},
@@ -182,6 +182,7 @@ test('collect: polls, backfills from the cursor, survives a dead station, writes
   ];
   let parentsUp = false;
   const weatherQueries = [];
+  const airQueries = [];
   const homeTokens = new Set();
   process.env.BIRD_STATION_TOKEN_HOME = 's3cret';
   const seenHeaders = [];
@@ -202,9 +203,14 @@ test('collect: polls, backfills from the cursor, survives a dead station, writes
     if (u.host === 'home.test' && u.pathname.endsWith('.mp3')) return new Response('mp3', {headers: {'content-type': 'audio/mpeg'}});
     if (u.host === 'home.test' && u.pathname.endsWith('.png')) return new Response('png', {headers: {'content-type': 'image/png'}});
     if (u.host === 'www.wikidata.org') return json({query: {search: []}});
+    if (u.host === 'air.test') {
+      airQueries.push(u.searchParams);
+      return json({current: {pm2_5: 91.4}});
+    }
+    if (u.host === 'kp.test') return json([['time_tag', 'Kp', 'a_running', 'station_count'], ['2026-12-12 15:00:00', '4.33', '27', '8'], ['2026-12-12 18:00:00', '7.67', '80', '8']]);
     if (u.host === 'weather.test') {
       weatherQueries.push(u.searchParams);
-      return json({current: {time: 1797192000, temperature_2m: 3.6, weather_code: 61, cloud_cover: 96.2, wind_speed_10m: 11.4}, daily: {sunrise: [1797165900, 1797252330], sunset: [1797197940, 1797284350]}});
+      return json({current: {time: 1797192000, temperature_2m: 3.6, weather_code: 61, cloud_cover: 96.2, wind_speed_10m: 11.4, wind_direction_10m: 271.6}, daily: {sunrise: [1797165900, 1797252330], sunset: [1797197940, 1797284350]}});
     }
     if (u.host === 'art.test') return json({birds: [{speciesKey: 'stellers-jay', image: {url: 'https://art.test/jay.webp', thumbnailUrl: 'https://art.test/jay-t.webp', baseline: 0.85, relativeScale: 1.1}}, {speciesKey: 'no-art', image: null}]});
     if (u.host === 'en.wikipedia.org') {
@@ -266,6 +272,14 @@ test('collect: polls, backfills from the cursor, survives a dead station, writes
   assert.deepEqual([w.temperatureC, w.condition, w.summary, w.cloudCover, w.windKph], [4, 'rain', 'Light rain', 96, 11]);
   assert.equal(w.sunrise[0], '2026-12-13T12:45:00.000Z');
   assert.equal(index.stations[1].weather, null);
+  // The sky's extras: wind direction, smoke from the air-quality feed, aurora from the Kp index.
+  assert.equal(w.windFromDeg, 272);
+  assert.equal(w.smoke, 'smoke');
+  assert.equal(w.aurora, 0.67, 'Kp 7.67 at 43.65°N: a storm strong enough to show');
+  assert.deepEqual([airQueries.length, airQueries[0].get('latitude'), airQueries[0].get('current')], [1, '43.65', 'pm2_5']);
+  assert.deepEqual(index.site, {animations: true});
+  assert.equal(index.stations[0].southern, false);
+  assert.equal(JSON.stringify(index).includes('43.6'), false, 'no part of a position is published');
   assert.ok(!JSON.stringify(index).includes('43.6'));
 
   // Second run: nothing new at home, parents comes back, token is sent only there.
@@ -335,4 +349,36 @@ test('collect: polls, backfills from the cursor, survives a dead station, writes
 
   db.close();
   await fs.rm(dir, {recursive: true, force: true});
+});
+
+test('sky extras: smoke bands, Kp parsing, aurora by latitude, and the end of rain', async () => {
+  const {describeSmoke, latestKp, auroraStrength, loadWeather} = await import('../src/collector/weather.js');
+  assert.deepEqual([describeSmoke(8), describeSmoke(35), describeSmoke(79.9), describeSmoke(80), describeSmoke(null), describeSmoke('90')], [undefined, 'haze', 'haze', 'smoke', undefined, undefined]);
+  assert.equal(latestKp([['time_tag', 'Kp'], ['a', '2.00'], ['b', '5.33']]), 5.33);
+  assert.equal(latestKp([{time_tag: 'a', Kp: 3}, {time_tag: 'b', Kp: 6.67}]), 6.67);
+  assert.equal(latestKp([{time_tag: 'a', Kp: 3}, {time_tag: 'b', Kp: null}]), 3, 'an unfilled last row falls back to the one before');
+  assert.equal(latestKp([['time_tag', 'Kp']]), null);
+  assert.equal(latestKp({nope: 1}), null);
+  // Vancouver (49°N) needs Kp 6; the Yukon sees it at 4; Los Angeles never does here.
+  assert.deepEqual([auroraStrength(5.67, 49.3), auroraStrength(6, 49.3), auroraStrength(8, 49.3), auroraStrength(4, 60.7), auroraStrength(9, 34), auroraStrength(6, -49.3)], [0, 0.5, 1, 0.5, 0, 0.5]);
+
+  // Rain, then no rain: rainEndedAt is set, carried for an hour, then dropped. A failing extra never loses the weather.
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'flock-weather-'));
+  const station = /** @type {any} */ ({id: 'home', latitude: 49.3, longitude: -123.1, timezone: 'America/Toronto'});
+  let code = 63;
+  let time = 1797192000;
+  const fetchImpl = async (url) => {
+    if (String(url).includes('weather.test')) return new Response(JSON.stringify({current: {time, temperature_2m: 9, weather_code: code, cloud_cover: 40, wind_speed_10m: 30}, daily: {sunrise: [1797165900], sunset: [1797197940]}}), {status: 200, headers: {'content-type': 'application/json'}});
+    throw new Error('extras are down');
+  };
+  const run = (now) => loadWeather({stations: [station], url: 'https://weather.test/f', airUrl: 'https://air.test/a', auroraUrl: 'https://kp.test/k', cacheFile: path.join(dir, 'w.json'), fetchImpl, userAgent: 't', now: new Date(now * 1000)});
+  const raining = await run(time);
+  assert.deepEqual([raining.home.condition, raining.home.rainEndedAt, raining.home.smoke, raining.home.aurora], ['rain', undefined, undefined, undefined]);
+  code = 2; time += 600;
+  const stopped = await run(time);
+  assert.equal(stopped.home.rainEndedAt, new Date(time * 1000).toISOString());
+  time += 1800;
+  assert.equal((await run(time)).home.rainEndedAt, stopped.home.rainEndedAt, 'still remembered half an hour on');
+  time += 3600;
+  assert.equal((await run(time)).home.rainEndedAt, undefined, 'forgotten after an hour');
 });

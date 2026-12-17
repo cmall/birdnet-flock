@@ -26,41 +26,56 @@ stations and writes JSON feeds; the browser never talks to a Pi.
 
 ## Quick start
 
-You need a BirdNET-Pi station you can reach over HTTP(S), and a server with
-Node 22.13 or newer and a web server for static files.
+You need a BirdNET-Pi station, and a computer that is always on to run the site:
+a Raspberry Pi, a home server or a hosted server, with
+[Node](https://nodejs.org) 22.13 or newer. It can be the BirdNET-Pi itself.
 
-**1. On each Pi, install the add-on**
-
-```bash
-scp -r birdnet-pi pi@your-station:/tmp/birdnet-flock-addon
-ssh pi@your-station 'cd /tmp/birdnet-flock-addon && ./install.sh'
-```
-
-See [birdnet-pi/README.md](birdnet-pi/README.md) for the API and for requiring a token.
-
-**2. On the server, set up the collector**
+**1. On each BirdNET-Pi, install the add-on** (about a minute):
 
 ```bash
-git clone <this repo> birdnet-flock && cd birdnet-flock
-npm install --omit=dev
-cp .env.example .env                      # set BIRD_FEED_DIR to <webroot>/bird-feeds, and
-                                          # BIRD_COLLECTOR_USER_AGENT to your site or email
-mkdir -p data && cp stations.example.json data/stations.json   # then edit it
-node bin/birds.js collect
+curl -fsSL https://raw.githubusercontent.com/cmall/birdnet-flock/main/birdnet-pi/install.sh | bash
 ```
 
-**3. Publish the site**
-
-Copy `site/index.html`, `site/flock.css` and `site/flock.js` to the web root,
-add the three `location` blocks from [deploy/nginx.example.conf](deploy/nginx.example.conf),
-and schedule the collector with the line in [deploy/cron.example](deploy/cron.example).
-
-To try it on your own machine first:
+**2. On the computer that will run the site, answer a few questions:**
 
 ```bash
-BIRD_FEED_DIR=./.bird-feeds node bin/birds.js collect
-node bin/flock-dev.js          # http://localhost:4173
+git clone https://github.com/cmall/birdnet-flock.git
+cd birdnet-flock
+node bin/birds.js setup
 ```
+
+Setup asks for each station's address and checks that it answers, asks what the
+family calls the place and the nearest town (for the time zone and the weather in
+the sky), then fetches the birds. There is nothing to install with `npm` and no
+file to edit.
+
+**3. Start it:**
+
+```bash
+node bin/birds.js start
+```
+
+Open `http://localhost:8080`. That one program serves the site and checks the
+stations every five minutes. Setup also prints the two commands that make it
+start by itself when the computer boots.
+
+Run `node bin/birds.js setup` again at any time to add another house or change
+an answer.
+
+### If you already run a web server
+
+Choose "I already run a web server" in setup and give it the site's folder. It
+copies the three site files there, writes the feeds beside them, and offers to
+schedule the collector with cron, so nothing extra stays running. Add the
+`location` blocks from [deploy/nginx.example.conf](deploy/nginx.example.conf)
+(or your web server's equivalent) so page addresses like `/garden` open the site.
+
+### Setting it up by hand
+
+Everything setup writes is plain text: `.env` (settings, described in
+[.env.example](.env.example)) and `data/stations.json` (the stations, see
+[stations.example.json](stations.example.json)). `node bin/birds.js collect`
+polls the stations once and rewrites the feeds.
 
 [docs/FLOCK.md](docs/FLOCK.md) has the full reference: the station list, the feeds,
 the weather, rare and new birds, and each setting.
@@ -80,6 +95,8 @@ Set `BIRD_ILLUSTRATIONS` in `.env`:
 `birds sync` looks at what a station has heard, and for each new species asks an
 image model for one drawing, removes the background, and stores it. Each species
 is drawn once and cached, with a daily cap, so the cost is small and one-time.
+
+Run `npm install --omit=dev` first; the generator is the one part that needs packages.
 
 - **Your own OpenAI key:** set `BIRD_IMAGE_PROVIDER=openai` and `BIRD_IMAGE_API_KEY`.
   The model and quality are settings; see `.env.example`.
@@ -112,7 +129,8 @@ npm test          # node:test, no extra framework
 ```
 
 Plain JavaScript (ES modules) with JSDoc types; no build step. The collector uses
-Node's built-in `node:sqlite`.
+Node's built-in `node:sqlite`. The collector, the site and setup need no packages;
+`npm install` is only for the tests and the illustration generator.
 
 ## Credits
 

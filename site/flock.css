@@ -155,6 +155,70 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   content: ""; position: absolute; inset: -6% 22% 22% -6%; border-radius: 50%; background: var(--sky-top); opacity: 0.92;
 }
 .cloud { position: absolute; width: clamp(7rem, 16vw, 12rem); fill: var(--cloud); opacity: 0.9; }
+.clouds, .cloud-track, .cloud-set { position: absolute; inset: 0; }
+.clouds { overflow: hidden; }
+/* In a wind a second, identical set of clouds follows the first, so the sky never empties. */
+.clouds.is-blowing .cloud-set + .cloud-set { translate: calc(var(--dir, 1) * -100%) 0; }
+
+/* The moon as it really is tonight: the bright disc, with its dark part drawn over it. */
+.orb.has-moon::after { display: none; }
+.sky-night .orb.has-moon { box-shadow: 0 0 calc(1rem + 2rem * var(--lit, 0.5)) calc(0.35rem * var(--lit, 0.5)) var(--orb-glow); }
+.moon-shadow { position: absolute; inset: -1px; width: calc(100% + 2px); height: calc(100% + 2px); fill: var(--sky-top); opacity: 0.94; }
+.moon-shadow.is-flipped { transform: scaleX(-1); }
+
+/* Northern lights: three soft curtains low in the sky. */
+.aurora { position: absolute; inset: 0 0 30% 0; opacity: var(--a, 0.7); pointer-events: none; }
+.aurora i {
+  position: absolute; bottom: 0; height: 92%; width: 46%; left: -4%;
+  background: linear-gradient(to top, rgba(70, 255, 170, 0) 0%, rgba(70, 255, 170, 0.5) 30%, rgba(90, 230, 220, 0.34) 58%, rgba(170, 120, 255, 0.2) 82%, rgba(170, 120, 255, 0) 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 35%, #000 65%, transparent);
+  transform: skewX(-14deg); transform-origin: 50% 100%;
+}
+.aurora i:nth-child(2) { left: 26%; width: 40%; height: 78%; opacity: 0.8; }
+.aurora i:nth-child(3) { left: 52%; width: 50%; height: 100%; opacity: 0.9; }
+
+/* A shooting star, on the nights of the big showers. It waits out of sight most of the time. */
+.meteor {
+  position: absolute; width: 6.5rem; height: 2px; border-radius: 2px; opacity: 0;
+  background: linear-gradient(90deg, #fff, rgba(255, 255, 255, 0)); rotate: -32deg; transform-origin: 0 50%;
+}
+
+.rainbow { position: absolute; left: 2%; bottom: 12%; width: min(46%, 30rem); opacity: 0.5; fill: none; }
+.rainbow.on-right { left: auto; right: 2%; }
+.rainbow path { stroke-width: 4; }
+
+/* Smoke in the air: everything goes brownish and the sun turns orange. */
+.smoke { position: absolute; inset: 0; pointer-events: none; }
+.air-haze .smoke { background: linear-gradient(rgba(214, 180, 140, 0.2), rgba(226, 196, 160, 0.42)); }
+.air-smoke .smoke { background: linear-gradient(rgba(176, 124, 84, 0.42), rgba(214, 160, 110, 0.62)); }
+.sky-night.air-haze .smoke { background: rgba(96, 78, 66, 0.3); }
+.sky-night.air-smoke .smoke { background: rgba(104, 74, 56, 0.5); }
+.air-smoke:not(.sky-night) { --orb: #ff7a2e; --orb-glow: rgba(255, 122, 46, 0.32); }
+.air-haze:not(.sky-night) { --orb: #ffb24a; --orb-glow: rgba(255, 178, 74, 0.34); }
+.air-smoke .orb, .air-haze .orb { opacity: 1; }
+
+/* Birds in the distance. */
+.flocks { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.skein { position: absolute; left: 62%; top: 24%; width: 0; height: 0; }
+.goose { position: absolute; width: 1.5rem; fill: rgba(28, 40, 66, 0.62); transform-origin: 50% 60%; }
+.sky-night .goose { fill: rgba(205, 220, 245, 0.5); }
+.murmuration { position: absolute; left: 30%; top: 12%; width: 13rem; height: 5.5rem; }
+.murmuration i { position: absolute; width: 3px; height: 3px; border-radius: 50%; background: rgba(28, 40, 66, 0.7); }
+@media (max-width: 39.99rem) { .skein { top: 30%; } .goose { width: 1.1rem; } .murmuration { scale: 0.7; left: 8%; top: 30%; } }
+
+/* Frost on the branch below zero; a cap of snow while it is snowing. */
+.perch.is-freezing .branch { background: linear-gradient(#f2f8fc 0 20%, #c9d9e4 30%, #855430 44%, #6a4020); }
+.perch.is-snowy .branch::after {
+  content: ""; position: absolute; left: 0; right: 0.4rem; bottom: 72%; height: 0.6rem;
+  background: radial-gradient(ellipse 1.6rem 0.6rem at 50% 100%, #fff 98%, transparent) 0 100% / 2.6rem 100% repeat-x;
+}
+
+.text-button {
+  font: inherit; font-weight: 700; color: var(--ink); background: none; border: 0; padding: 0.6rem 0.2rem; margin: -0.6rem 0;
+  text-decoration: underline; text-underline-offset: 0.2em; cursor: pointer; border-radius: 0.3rem;
+}
+.text-button:focus-visible { outline: 3px solid var(--focus, #1f6fb2); outline-offset: 2px; }
 /* ---- weather, temperature and the real sun --------------------------------
    The collector reads the weather at each house; these classes paint it.
    wx-*   what the sky is doing     temp-*   how warm it is     has-sun   the sun's real place */
@@ -273,6 +337,26 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   margin-bottom: calc(var(--perch) * var(--s) * (var(--b) - 1));
 }
 .perch-bird.faces-left img { transform: scaleX(-1); }
+/* The rig is the part that moves. It ends exactly at the bird's feet, so every
+   movement hinges there. */
+.perch-bird .rig {
+  display: block; position: relative;
+  /* The drawing has empty space under the feet; pull the next thing up by that much and hinge at the feet. */
+  margin-bottom: calc(var(--perch) * var(--s) * (var(--b) - 1));
+  transform-origin: 50% calc(var(--b) * 100%);
+}
+.perch-bird .rig img { display: block; margin-bottom: 0; }
+.perch-bird .pose-asleep { position: absolute; left: 0; top: 0; margin: 0; }
+.perch-bird .zzz { display: none; }
+.perch-bird.is-asleep .pose-perched:not(:only-of-type) { opacity: 0; }
+/* In the air: two drawings of the same bird, wings up and wings down, the body line shared. */
+.flyer { position: absolute; z-index: 4; height: 0; margin-left: 0; translate: -50% 0; pointer-events: none; }
+.flyer .fly-frame { position: absolute; left: 0; height: auto; max-width: none; margin: 0; }
+.flyer.faces-left .fly-frame { transform: scaleX(-1); }
+.flyer .fly-down { opacity: 0; }
+.perch-bird.is-arriving .rig > .pose, .perch-bird.is-hovering .rig > .pose { opacity: 0; }
+.perch-bird.is-arriving .sticker, .perch-bird.is-arriving::after { opacity: 0; }
+.perch.is-demo .perch-bird { animation: none !important; }
 
 /* The branch reaches in from the left edge of the screen and tapers at the tip. */
 .branch {
@@ -313,6 +397,53 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   .perch-bird:nth-child(n+7) { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
+  .clouds.is-blowing .cloud-track { animation: blow var(--blow, 90s) linear infinite; }
+  @keyframes blow { to { translate: calc(var(--dir, 1) * 100%) 0; } }
+  .aurora i { animation: aurora 11s ease-in-out infinite alternate; }
+  .aurora i:nth-child(2) { animation-duration: 15s; animation-delay: -4s; }
+  .aurora i:nth-child(3) { animation-duration: 13s; animation-delay: -8s; }
+  @keyframes aurora { from { transform: skewX(-18deg) translateX(-5%) scaleY(0.88); opacity: 0.55; } to { transform: skewX(-7deg) translateX(6%) scaleY(1.06); opacity: 1; } }
+  .meteor { animation: meteor 12s linear infinite; animation-delay: var(--delay, 0s); }
+  @keyframes meteor { 0%, 93% { opacity: 0; translate: 0 0; } 94% { opacity: 1; translate: 0 0; } 100% { opacity: 0; translate: -15rem 9.4rem; } }
+  /* The geese cross once, then are gone for a while. */
+  .skein { animation: cross 46s linear infinite; animation-delay: -3s; }
+  @keyframes cross { 0% { translate: -85vw 1.5rem; } 55%, 100% { translate: 55vw -2.5rem; } }
+  .goose { animation: flap 0.9s ease-in-out infinite alternate; animation-delay: calc(var(--i) * -0.17s); }
+  @keyframes flap { from { transform: scaleY(1); } to { transform: scaleY(0.35); } }
+  /* Starlings: each bird mills about while the whole cloud wanders and changes shape. */
+  .murmuration { animation: roam 34s ease-in-out infinite alternate; }
+  @keyframes roam {
+    0% { transform: translate(-6vw, 0) scale(1, 1) rotate(-6deg); }
+    30% { transform: translate(18vw, 2.5rem) scale(1.35, 0.7) rotate(8deg); }
+    60% { transform: translate(34vw, -0.5rem) scale(0.8, 1.25) rotate(-10deg); }
+    100% { transform: translate(8vw, 1.5rem) scale(1.2, 0.85) rotate(5deg); }
+  }
+  .murmuration i { animation: mill var(--t, 3s) ease-in-out infinite alternate; }
+  @keyframes mill { to { translate: var(--dx, 1rem) var(--dy, 0.5rem); } }
+  /* Wingbeat: the two flight drawings take turns. */
+  .flyer .fly-up { animation: beat-up var(--beat, 200ms) steps(1, end) infinite; }
+  .flyer .fly-down { animation: beat-down var(--beat, 200ms) steps(1, end) infinite; }
+  @keyframes beat-up { 0% { opacity: 1; } 50%, 100% { opacity: 0; } }
+  @keyframes beat-down { 0% { opacity: 0; } 50%, 100% { opacity: 1; } }
+  /* Asleep: slow breathing, and a few drifting z's. */
+  .perch-bird.is-asleep .rig { animation: breathe 4.6s ease-in-out infinite; animation-delay: calc(var(--i) * -1.1s); }
+  @keyframes breathe { 50% { transform: scale(1.012, 1.03); } }
+  .perch-bird.is-asleep .zzz { display: block; position: absolute; left: 62%; top: 4%; pointer-events: none; }
+  .perch-bird.is-asleep.faces-left .zzz { left: 22%; }
+  .zzz i {
+    position: absolute; font: 800 0.8rem/1 var(--font-display, system-ui), system-ui, sans-serif; font-style: normal;
+    color: #fff; opacity: 0; text-shadow: 0 1px 2px rgba(10, 20, 45, 0.55);
+    animation: zzz 4.6s ease-out infinite; animation-delay: calc(var(--i) * -1.1s + var(--z) * 1.1s);
+  }
+  .zzz i:nth-child(1) { --z: 0; } .zzz i:nth-child(2) { --z: 1; font-size: 0.95rem; } .zzz i:nth-child(3) { --z: 2; font-size: 1.1rem; }
+  @keyframes zzz { 0% { opacity: 0; translate: 0 0; } 15% { opacity: 0.95; } 70% { opacity: 0.6; } 100% { opacity: 0; translate: 0.9rem -1.9rem; } }
+  /* Wind: the branch and everyone on it rock together, harder as it blows harder. */
+  .perch.is-windy .perch-birds, .perch.is-windy .branch { transform-origin: 0 100%; animation: sway var(--gust, 4s) ease-in-out infinite alternate; }
+  @keyframes sway { from { transform: rotate(calc(var(--sway, 0deg) * -0.5)); } to { transform: rotate(calc(var(--sway, 0deg) * 0.5)); } }
+  .perch.is-windy .leaf { animation: flutter calc(var(--gust, 4s) / 5) ease-in-out infinite alternate; }
+  @keyframes flutter { from { translate: 0 0; } to { translate: 0.08rem 0.12rem; } }
+  /* Below zero the birds puff themselves up. */
+  .perch.is-freezing .perch-bird:not(.is-asleep) .rig > .pose { scale: 1.05 1.02; transform-origin: 50% 90%; }
   .perch-bird { animation: land 0.6s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; animation-delay: calc(var(--i) * 90ms); }
   @keyframes land { from { transform: translateY(-2.5rem); opacity: 0; } to { transform: none; opacity: 1; } }
   .cloud-a { animation: drift 90s linear infinite alternate; }
