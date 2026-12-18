@@ -125,7 +125,7 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
 
   const res = await fetchJson(fetchImpl, cc.illustrationsUrl, {headers: {'user-agent': cc.userAgent}, timeoutMs: cc.timeoutMs});
   if (res.status !== 200 || !res.json) throw new Error(`the illustration list answered ${res.status}`);
-  const drawings = mapIllustrations(res.json);
+  const drawings = mapIllustrations(res.json, cc.illustrationsUrl);
   const names = new Map((res.json.birds ?? []).map((/** @type {any} */ b) => [b.speciesKey, b.commonName]));
 
   const manifestFile = path.join(cc.posesDir, 'manifest.json');

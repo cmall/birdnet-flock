@@ -134,6 +134,16 @@ test('collector: an illustration carries the earlier files of the same drawing',
   assert.equal(mapIllustrations({birds: [{speciesKey: 'b', image: {url: 'https://x.test/b.webp'}}]}).b.sameDrawingAs, undefined);
 });
 
+test('collector: image addresses written relative to the generator site are read against the list address', () => {
+  const json = {birds: [{speciesKey: 'house-finch', image: {url: '/bird-assets/f/v1/house-finch/asset-v2/bird.webp',
+    thumbnailUrl: '/bird-assets/f/v1/house-finch/asset-v2/thumbnail.webp', sameDrawingAs: ['/bird-assets/f/v1/house-finch/asset-v1/bird.webp']}}]};
+  const got = mapIllustrations(json, 'https://rosser.one/bird-assets/api/v1/birds.json')['house-finch'];
+  assert.equal(got.url, 'https://rosser.one/bird-assets/f/v1/house-finch/asset-v2/bird.webp');
+  assert.equal(got.thumbnailUrl, 'https://rosser.one/bird-assets/f/v1/house-finch/asset-v2/thumbnail.webp');
+  assert.deepEqual(got.sameDrawingAs, ['https://rosser.one/bird-assets/f/v1/house-finch/asset-v1/bird.webp']);
+  assert.deepEqual(mapIllustrations(json), {}, 'without knowing where the list came from, relative addresses are skipped');
+});
+
 test('poses: a touched-up copy of the same drawing keeps its poses (nothing to redraw)', async () => {
   const {runPoses} = await import('../src/poses/generate.js');
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'birds-poses-'));
