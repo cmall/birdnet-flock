@@ -10,6 +10,7 @@
 
 import {removeBackground} from './background-removal.js';
 import {feetBaseline} from './feet.js';
+import {removeGroundFrom} from './ground.js';
 
 /** Lazy sharp loader — keeps the module importable without the native dep. */
 async function getSharp() {
@@ -126,12 +127,16 @@ export async function processBirdImage(inputBuffer, opts = {}) {
     );
   }
 
+  // 1b. Painted ground under the feet (a soft shadow, a cream oval) goes: the bird is
+  // shown perched on a branch or anywhere else, never standing on a patch of ground.
+  const {buffer: cutPng, found: ground} = await removeGroundFrom(transparentPng);
+
   // 2. Tight bounding box from alpha, then trim (extract)
-  const raw = await sharp(transparentPng).ensureAlpha().raw().toBuffer({resolveWithObject: true});
+  const raw = await sharp(cutPng).ensureAlpha().raw().toBuffer({resolveWithObject: true});
   const bbox = alphaBoundingBox(raw);
   if (!bbox) throw new Error('processing: image is fully transparent after background removal');
 
-  const trimmed = await sharp(transparentPng).extract(bbox).png().toBuffer();
+  const trimmed = await sharp(cutPng).extract(bbox).png().toBuffer();
 
   // 3. Normalize onto a standard square canvas with consistent padding.
   const inner = Math.round(CANVAS * (1 - 2 * PAD_FRACTION));
@@ -155,15 +160,11 @@ export async function processBirdImage(inputBuffer, opts = {}) {
   const baseline = feetBaseline(canvasRaw) ?? +((padTop + rh) / CANVAS).toFixed(3);
 
   // 5. Encode website formats (WebP with alpha) + facing variants + thumbnail.
-  const full = await sharp(fullPng).webp({quality: 90, alphaQuality: 100}).toBuffer();
-  const left = await sharp(fullPng).flop().webp({quality: 90, alphaQuality: 100}).toBuffer();
-  const thumbnail = await sharp(fullPng)
-    .resize(THUMB, THUMB, {fit: 'inside'})
-    .webp({quality: 82})
-    .toBuffer();
+  const {full, left, thumbnail} = await encodeWebsiteImages(fullPng);
 
   log?.info('image processed', {
     strategy,
+    groundRemoved: Boolean(ground),
     bbox,
     baseline,
     bytesFull: full.length,
@@ -181,5 +182,22 @@ export async function processBirdImage(inputBuffer, opts = {}) {
     relativeScale: opts.relativeScale ?? 1,
     boundingBox: bbox,
     backgroundStrategy: strategy,
+    groundRemoved: Boolean(ground),
   };
+}
+
+/**
+ * The files the websites use, from a finished 512² transparent PNG: the bird facing
+ * right, the same bird facing left, and a thumbnail.
+ * @param {Buffer} fullPng
+ */
+export async function encodeWebsiteImages(fullPng) {
+  const sharp = await getSharp();
+  const full = await sharp(fullPng).webp({quality: 90, alphaQuality: 100}).toBuffer();
+  const left = await sharp(fullPng).flop().webp({quality: 90, alphaQuality: 100}).toBuffer();
+  const thumbnail = await sharp(fullPng)
+    .resize(THUMB, THUMB, {fit: 'inside'})
+    .webp({quality: 82})
+    .toBuffer();
+  return {full, left, thumbnail};
 }

@@ -147,7 +147,8 @@ Set `BIRD_ILLUSTRATIONS` in `.env`:
 ### The illustration generator
 
 `birds sync` looks at what a station has heard, and for each new species asks an
-image model for one drawing, removes the background, and stores it. Each species
+image model for one drawing, removes the background and any painted ground under the
+feet (so the bird can perch anywhere), and stores it. Each species
 is drawn once and cached, with a daily cap, so the cost is small and one-time.
 
 Run `npm install --omit=dev` first; the generator is the one part that needs packages.
@@ -158,6 +159,9 @@ Run `npm install --omit=dev` first; the generator is the one part that needs pac
   an image). Add a file beside `openai.js` and register it in `src/provider/index.js`.
 - **No spend while trying it out:** `BIRD_IMAGE_PROVIDER=mock` or
   `BIRD_GENERATION_DRY_RUN=true`.
+
+Drawings made before the ground was removed automatically can be fixed in place,
+for free: `birds deground --dry-run` lists them and `birds deground` fixes them.
 
 `birds admin` runs a small password-protected site for reviewing, redrawing and
 restyling the art. See [docs/BACKGROUND.md](docs/BACKGROUND.md),

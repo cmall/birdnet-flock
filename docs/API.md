@@ -69,6 +69,7 @@ Base URL: `https://example.org/bird-assets/api/v1/`
 
 - **Images:** transparent WebP, 512×512, with the bird centred. `url` faces right and `leftUrl` is the mirrored copy. Image URLs never change: a new version of a bird gets a new URL.
 - **`baseline`:** where the feet sit, as a fraction of the image height measured from the top. To stand birds on a shared ground line, place each image so that `top + baseline × height` falls on that line.
+- **`sameDrawingAs`:** present only when this file is a touched-up copy of an earlier one (for example with painted ground taken out from under the feet): the earlier URLs of the same drawing. Anything you made to fit one of them still fits this one.
 - **`relativeScale`:** size compared with an average songbird. `1` is typical, a wren is about `0.6` and an owl about `1.3`. Multiply your base size by it so an eagle isn't the size of a chickadee.
 
 ## Using it from a picture frame

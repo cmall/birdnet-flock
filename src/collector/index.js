@@ -226,7 +226,8 @@ export async function runCollect(deps, opts = {}) {
       const pic = illustrations[speciesKey];
       if (!pic || pic.kind !== 'generated') continue;
       // Poses drawn from an earlier version of the bird would not match it; leave them out until redrawn.
-      if (local.source && local.source !== pic.url) continue;
+      // A touched-up copy of the same drawing (its ground taken away, say) still matches.
+      if (local.source && local.source !== pic.url && !pic.sameDrawingAs?.includes(local.source)) continue;
       illustrations[speciesKey] = {...pic, poses: {...pic.poses, ...local.poses}};
     }
     await feeds.writeIllustrations(illustrations, now);

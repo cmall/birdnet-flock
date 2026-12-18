@@ -39,6 +39,9 @@ export function publicImage(config, record) {
     url: absolute(config, record.processedImageUrl),
     leftUrl: absolute(config, record.processedImageUrl.replace(/\/bird\.webp$/, '/bird-left.webp')),
     thumbnailUrl: absolute(config, record.thumbnailUrl),
+    // Earlier files of this same drawing (it was touched up, not redrawn): anything
+    // made to match one of them, such as extra poses, still matches this one.
+    ...(record.sameDrawingAs?.length ? {sameDrawingAs: record.sameDrawingAs.map((u) => absolute(config, u))} : {}),
     width: record.width,
     height: record.height,
     facing: record.defaultFacing ?? 'right',

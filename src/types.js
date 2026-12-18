@@ -50,6 +50,7 @@
  * @property {string} [sourceImageUrl]
  * @property {string} [processedImageUrl]
  * @property {string} [thumbnailUrl]
+ * @property {string[]} [sameDrawingAs]  earlier published versions of this very drawing (e.g. before its ground was removed); poses drawn from them still match
  * @property {number} [width]
  * @property {number} [height]
  * @property {number} [baseline]        0..1 fraction of height where the feet sit

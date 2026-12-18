@@ -132,16 +132,17 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
   /** @type {Record<string, any>} */
   const manifest = (await readJson(manifestFile, {})) ?? {};
   const wanted = options.species?.length ? new Set(options.species) : null;
-  /** @type {{speciesKey: string, commonName: string, url: string, poses: (keyof typeof ALL_FILES)[]}[]} */
+  /** @type {{speciesKey: string, commonName: string, url: string, sameDrawingAs: string[], poses: (keyof typeof ALL_FILES)[]}[]} */
   const jobs = [];
   for (const [speciesKey, pic] of Object.entries(drawings)) {
     if (wanted && !wanted.has(speciesKey)) continue;
     const have = manifest[speciesKey];
     // A bird that has been redrawn since its poses were made needs them made again.
-    const current = have && have.source === pic.url && !options.force;
+    // Poses of a touched-up copy of the same drawing (its ground taken away, say) still match it.
+    const current = have && (have.source === pic.url || Boolean(pic.sameDrawingAs?.includes(have.source))) && !options.force;
     const commonName = names.get(speciesKey) || speciesKey.replace(/-/g, ' ');
     const missing = posesFor(commonName).filter((p) => !current || !have[p]);
-    if (missing.length) jobs.push({speciesKey, commonName, url: pic.url, poses: missing});
+    if (missing.length) jobs.push({speciesKey, commonName, url: pic.url, sameDrawingAs: pic.sameDrawingAs ?? [], poses: missing});
   }
   if (options.limit) jobs.length = Math.min(jobs.length, options.limit);
   const images = jobs.reduce((n, j) => n + j.poses.length, 0);
@@ -213,8 +214,11 @@ export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () 
         const original = Buffer.from(await src.arrayBuffer());
         const reference = await sharp(original).resize(SIZE, SIZE, {fit: 'contain', background: '#FF00FF'}).flatten({background: '#FF00FF'}).png().toBuffer();
         const refBox = await boxOf(await sharp(original).png().toBuffer());
-        // Start afresh for a bird whose drawing has changed.
-        if (!manifest[job.speciesKey] || manifest[job.speciesKey].source !== job.url) manifest[job.speciesKey] = {source: job.url};
+        // Start afresh for a bird whose drawing has changed; a touched-up copy of the
+        // same drawing keeps the poses it has and just takes the new address.
+        const had = manifest[job.speciesKey];
+        if (!had || (had.source !== job.url && !job.sameDrawingAs.includes(had.source))) manifest[job.speciesKey] = {source: job.url};
+        else had.source = job.url;
         const got = [];
         for (const pose of job.poses) {
           const entry = await drawOne(job, pose, reference, refBox);

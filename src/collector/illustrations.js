@@ -24,6 +24,7 @@ import {cleanPoses} from './poses.js';
  * @property {string} [pageUrl]     where a photograph came from
  * @property {number} [lengthCm]    typical body length, added by the collector (see body-lengths.js)
  * @property {import('./poses.js').Poses} [poses]  extra drawings of the same bird: asleep, and two for flying
+ * @property {string[]} [sameDrawingAs] earlier files of this same drawing (touched up, not redrawn)
  */
 
 /** @param {any} json birds.json from the public bird API @returns {Record<string, Illustration>} */
@@ -42,6 +43,8 @@ export function mapIllustrations(json) {
     };
     const poses = cleanPoses(img.poses);
     if (poses) out[b.speciesKey].poses = poses;
+    const earlier = Array.isArray(img.sameDrawingAs) ? img.sameDrawingAs.filter((u) => typeof u === 'string' && /^https?:\/\//.test(u)) : [];
+    if (earlier.length) out[b.speciesKey].sameDrawingAs = earlier;
   }
   return out;
 }

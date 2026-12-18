@@ -201,6 +201,20 @@ node bin/birds.js rebaseline --dry-run   # show what would move
 node bin/birds.js rebaseline             # hand-set ones are kept; --force redoes them too
 ```
 
+**Take painted ground out from under the birds** (free; no image model)
+
+Some drawings came back standing on a soft shadow or a cream oval. New drawings have
+it removed automatically; this does the same for the ones already published. The bird
+itself is not touched and keeps its place on the canvas, so its poses still fit. Each
+changed bird gets a new version (the old file stays), and the feet line is measured
+again unless it was set by hand.
+
+```bash
+node bin/birds.js deground --dry-run                    # list the birds that have ground
+node bin/birds.js deground                              # fix them and republish the API
+node bin/birds.js deground --species song-sparrow       # just one (or a,b,c)
+```
+
 **Republish the site manifest + API without a sync** (e.g. after editing records)
 
 ```bash

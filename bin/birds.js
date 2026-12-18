@@ -14,6 +14,7 @@
  *   birds retry-failed [--force]
  *   birds list-assets [--status ready]
  *   birds rebaseline [--force] [--dry-run]  re-detect every live bird's feet line (no cost)
+ *   birds deground [--dry-run] [--species a,b]  take painted ground out from under published birds (no cost)
  *   birds review --species <key> [--approve|--reject|--regenerate|--disable]
  *                [--profile <p>] [--scale <n>] [--baseline <n>]
  *
@@ -36,6 +37,7 @@ import {createEnsureAsset} from '../src/assets/ensure.js';
 import {createDetectionSource} from '../src/detections/index.js';
 import {runSync, refreshOutputs} from '../src/sync.js';
 import {redetectBaselines} from '../src/assets/rebaseline.js';
+import {degroundLibrary} from '../src/assets/deground.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(__dirname, '..', '.env'));
@@ -276,6 +278,28 @@ async function cmdRebaseline(args) {
   if (changed.length && !args['dry-run']) await refreshOutputs({config: raw, logger});
 }
 
+/**
+ * Take the painted ground (a soft shadow, a cream oval) out from under drawings already
+ * published. The bird is untouched and keeps its place, so its poses still fit.
+ */
+async function cmdDeground(args) {
+  const {raw, config, logger} = await siteCtx();
+  const store = createAssetStore({rootDir: config.storageDir, logger});
+  const storage = createStorage(config);
+  const species = typeof args.species === 'string' ? args.species.split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+  const dryRun = Boolean(args['dry-run']);
+  const results = await degroundLibrary({config, store, storage, logger}, {dryRun, species});
+  const changed = results.filter((r) => !r.skipped);
+  for (const r of changed) {
+    const b = r.baseline && r.baseline.from !== r.baseline.to ? `, feet line ${r.baseline.from ?? '-'} → ${r.baseline.to}` : '';
+    process.stdout.write(`  ${r.styleKey}/${r.speciesKey}${b}\n`);
+  }
+  const clean = results.filter((r) => r.skipped === 'clean').length;
+  process.stdout.write(`${dryRun ? 'would take the ground from' : 'took the ground from'} ${changed.length} of ${results.length} birds` +
+    ` (${clean} had none)\n`);
+  if (changed.length && !dryRun) await refreshOutputs({config: raw, logger});
+}
+
 /** The terminal side of `birds setup`: plain numbered questions, no dependencies. */
 async function terminalIO() {
   const readline = await import('node:readline');
@@ -442,6 +466,7 @@ const COMMANDS = {
   'list-assets': cmdListAssets,
   review: cmdReview,
   rebaseline: cmdRebaseline,
+  deground: cmdDeground,
 };
 
 async function main() {
