@@ -1417,6 +1417,67 @@
     : null;
 
   /** @param {boolean} [quiet] a background refresh: keep the reader's place, skip entrance animations */
+  // ---- The browser's own bar ---------------------------------------------------------
+  // Browsers that colour their bar to match the page (Safari's "Show color in tab bar",
+  // Chrome on Android, the page saved to a home screen) get the colour painted at the very
+  // top: the sky, with any cloud or smoke over it, or a bird page's band.
+
+  /** "rgb(1, 2, 3)" or "rgba(1, 2, 3, 0.5)" → [r, g, b, a]; anything else → null. */
+  function rgbaOf(text) {
+    const m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/.exec(text || '');
+    if (!m) return null;
+    const a = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+    return [+m[1], +m[2], +m[3], a];
+  }
+
+  /** The colour at the top edge of the page, as #rrggbb. */
+  function topColour() {
+    const top = app.firstElementChild;
+    if (!top) return null;
+    const read = (value) => {
+      const probe = h('i', {style: `position:absolute;width:0;height:0;background-color:${value}`});
+      top.append(probe);
+      const c = rgbaOf(getComputedStyle(probe).backgroundColor);
+      probe.remove();
+      return c;
+    };
+    let c = top.classList.contains('sky') ? read('var(--sky-top)') : rgbaOf(getComputedStyle(top).backgroundColor);
+    if (!c || c[3] === 0) c = rgbaOf(getComputedStyle(document.body).backgroundColor);
+    if (!c) return null;
+    // Cloud and smoke are see-through layers over the sky: lay them on in order.
+    for (const layer of top.matches('.sky') ? top.querySelectorAll('.veil, .smoke') : []) {
+      const s = getComputedStyle(layer);
+      const over = rgbaOf(s.backgroundImage) ?? rgbaOf(s.backgroundColor);
+      if (!over || !over[3]) continue;
+      c = c.map((v, i) => (i < 3 ? over[i] * over[3] + v * (1 - over[3]) : 1));
+    }
+    return '#' + c.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('');
+  }
+
+  // Safari 26 no longer reads theme-color. It takes the colour of a full-width fixed element
+  // at the top edge instead, so Safari gets one: almost all of it above the window, leaving a
+  // five-pixel strip of the sky's own colour that runs into the tinted bar.
+  const newSafari = (() => {
+    const ua = navigator.userAgent;
+    const v = /Version\/(\d+)[\d.]* (?:Mobile\/\S+ )?Safari\//.exec(ua);
+    return Boolean(v) && Number(v[1]) >= 26 && !/CriOS|FxiOS|EdgiOS|OPiOS|Chrome|Chromium|Android/.test(ua);
+  })();
+  let tintBar = null;
+
+  function tintBrowser() {
+    const colour = topColour();
+    if (!colour) return;
+    let meta = document.querySelector('meta[name="theme-color"]');
+    if (!meta) document.head.append(meta = h('meta', {name: 'theme-color'}));
+    meta.setAttribute('content', colour);
+    if (!newSafari || (tintBar?.isConnected && tintBar.dataset.colour === colour)) return;
+    // A new element each time: Safari keeps the colour it first read from an element.
+    const bar = h('div', {class: 'browser-tint', 'aria-hidden': 'true', 'data-colour': colour, style: `background-color:${colour}`});
+    if (tintBar?.isConnected) tintBar.replaceWith(bar);
+    else document.body.append(bar);
+    tintBar = bar;
+  }
+
   async function render(quiet) {
     stopAudio();
     clearTimeout(refreshTimer);
@@ -1446,6 +1507,7 @@
       skyWatcher?.disconnect();
       stopBirds();
       app.replaceChildren(...page.filter(Boolean));
+      tintBrowser();
       wakeBirds(location.pathname, quiet);
       for (const sky of app.querySelectorAll('.sky')) skyWatcher?.observe(sky);
       if (keepScroll !== null) window.scrollTo({top: keepScroll, behavior: 'instant'});

@@ -766,6 +766,8 @@ h1:focus { outline: none; }
 .bird .story { display: block; margin-top: 0.15rem; color: var(--ink); font-weight: 700; }
 .milestone { position: relative; margin-top: var(--s-4); padding: var(--s-3) var(--s-4); border-radius: var(--r-card, 1.25rem); background: #fff6cf; border: 2px solid #f1d463; font-size: var(--t-large, 1.25rem); }
 .confetti { position: fixed; inset: 0; z-index: 20; pointer-events: none; overflow: hidden; }
+/* Safari 26 colours its tab bar from a full-width fixed element at the top edge (see tintBrowser). */
+.browser-tint { position: fixed; top: -7px; left: 0; width: 100%; height: 12px; z-index: 30; }
 .confetti i { position: absolute; top: -1.2rem; width: 0.6rem; height: 0.95rem; border-radius: 0.12rem; opacity: 0; }
 .year-banner { margin-top: var(--s-4); }
 
