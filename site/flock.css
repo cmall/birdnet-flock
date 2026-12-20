@@ -140,10 +140,12 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
 }
 
 .scene { position: absolute; inset: 0; z-index: -1; }
-/* The page rises into the sky as a low, rounded bank. */
-.sky::after {
-  content: ""; position: absolute; left: -10%; right: -10%; bottom: -1px; height: 1.75rem;
-  background: var(--ground); border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+/* The page rises into the sky as a low, rounded bank. The sky's lower edge is cut away
+   rather than painted over, so the page itself shows through in whatever colour it is
+   (a browser's dark mode included). */
+.sky {
+  -webkit-mask: radial-gradient(60% 1.75rem at 50% calc(100% + 1px), transparent 98%, #000 102%);
+  mask: radial-gradient(60% 1.75rem at 50% calc(100% + 1px), transparent 98%, #000 102%);
 }
 .orb {
   position: absolute; left: var(--orb-x); top: var(--orb-y);
@@ -300,6 +302,7 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   display: inline-block; margin-top: var(--s-3); padding: 0.2rem 1rem; border-radius: var(--r-pill);
   background: rgba(255, 255, 255, 0.92); color: var(--ink); font-weight: 700;
 }
+.weather-now.not-yet { margin-right: var(--s-2); }
 .house-weather { color: var(--ink-soft); margin-top: calc(var(--s-3) * -1 + var(--s-1)); margin-bottom: var(--s-3); }
 
 /* Clouds keep to the right, clear of the words. */

@@ -815,8 +815,10 @@
 
     const sky = skyState(house, status, isToday);
     const where = h('span', {class: 'where'}, house.label);
+    // On a quiet morning the title is about the last day with visitors; a note says none yet today.
+    const m = shown.birds.length;
     const title = quiet
-      ? h('h1', null, 'No birds yet today at ', where)
+      ? h('h1', null, `${word(m)} ${m === 1 ? 'bird' : 'birds'} visited `, where, ` ${dayName(shown.date, today)}`)
       : n === 0
         ? h('h1', null, 'No birds were heard at ', where)
         : h('h1', null, `${word(n)} ${n === 1 ? 'bird' : 'birds'} visited `, where, isToday ? ' today' : '');
@@ -842,6 +844,7 @@
         h('div', {class: 'day-title wrap'},
           h('p', {class: 'date'}, longDate(day.date)),
           title,
+          quiet ? h('p', {class: 'weather-now not-yet'}, 'None yet today') : null,
           weatherLine(sky.weather)),
         perch(shown.birds, isToday ? sky : null, timeOfYear(shown.date, Boolean(status?.southern)))),
       h('div', {class: 'wrap'},
