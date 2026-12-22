@@ -387,8 +387,12 @@
 
   // ---- shared pieces ---------------------------------------------------------
 
+  // Links from one house to another at the top of every page. Off: the houses are listed
+  // on the shared front page only. Set to true to bring them back.
+  const SHOW_HOUSE_TABS = false;
+
   function houseTabs(currentId) {
-    if (stations.length < 2) return null;
+    if (!SHOW_HOUSE_TABS || stations.length < 2) return null;
     return h('nav', {class: 'houses wrap', 'aria-label': 'Houses'},
       stations.map((s) => h('a', {class: 'house-tab', href: to(s), style: `--c:${houseColour(s)}`, 'aria-current': s.id === currentId ? 'page' : null}, s.label)));
   }
