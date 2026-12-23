@@ -162,7 +162,8 @@ All under `BIRD_FEED_DIR`, linked with `BIRD_FEED_PUBLIC_BASE_URL`.
 | `<station>/days/index.json` | Every day with birds, newest first |
 | `<station>/days/<date>.json` | One day's birds |
 | `<station>/birds.json` | Every species the house has ever heard: days heard, first and latest date |
-| `species/<sci-slug>.json` | Wikipedia summary, lead photo, and when each house has heard it |
+| `species/<sci-slug>.json` | Wikipedia summary, lead photo, facts and map from the atlas, and for each house: when it heard the bird, the hours and months it comes, its arrivals, the birds it comes with and the newest recording kept |
+| `maps/<sci-slug>.webp` | Where the bird is through the year: 48 small grids, one per quarter of a month (see `tools/atlas/README.md`) |
 | `clips/<station>/<date>/<species>.mp3` and `.png` | Best clip of the day and its spectrogram |
 
 A bird in a day file:

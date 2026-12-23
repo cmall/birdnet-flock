@@ -992,6 +992,183 @@
     ];
   }
 
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const hourWords = (hr) => (hr === 0 ? 'midnight' : hr === 12 ? 'noon' : `${hr % 12} ${hr < 12 ? 'in the morning' : hr < 18 ? 'in the afternoon' : 'in the evening'}`);
+
+  /** The map of a bird's year: now first, then the whole year at a touch. */
+  function migrationMap(house, species, here, today) {
+    const map = species.atlas?.map;
+    if (!map || !globalThis.BirdMap) return null;
+    const M = globalThis.BirdMap;
+    const name = species.commonName;
+    const now = M.weekOf(today);
+    const pic = art[species.speciesKey];
+    const holder = h('div', {class: 'range-map', role: 'img', 'aria-label': `Map of where ${M.many(name)} are found`});
+    const title = h('h2', {class: 'section-title'}, 'Where they are now');
+    const text = h('p', {class: 'range-story'});
+    const chip = h('p', {class: 'range-stage'});
+    const line = h('p', {class: 'range-line', 'aria-live': 'off'});
+    const when = h('p', {class: 'range-when'});
+    const slider = h('input', {type: 'range', min: 0, max: 47, step: 1, value: now, 'aria-label': 'Time of year', oninput: () => { stop(); show(Number(slider.value)); }});
+    const play = h('button', {class: 'button', type: 'button', onclick: () => (timer ? stop() : start())}, 'Watch the year');
+    const back = h('button', {class: 'button', type: 'button', hidden: true, onclick: () => { stop(); show(now); }}, 'Back to today');
+    const section = h('section', {class: 'range'},
+      title,
+      h('div', {class: 'range-cols'},
+        h('div', {class: 'range-words'}, chip, text),
+        h('div', {class: 'range-sheet'}, holder,
+          h('div', {class: 'range-year'}, slider,
+            h('div', {class: 'range-months', 'aria-hidden': 'true'}, 'JFMAMJJASOND'.split('').map((m, i) => h('span', {class: i === Math.floor(now / 4) ? 'is-now' : null}, m)))),
+          h('div', {class: 'range-week'}, h('div', null, when, line), h('div', {class: 'range-buttons'}, play, back))),
+        h('div', {class: 'range-notes'},
+          h('ul', {class: 'range-key', 'aria-label': 'What the colours mean'},
+            h('li', {class: 'key-3'}, 'Often met'), h('li', {class: 'key-2'}, 'Sometimes'), h('li', {class: 'key-1'}, 'Now and then')),
+          h('p', {class: 'credit'}, 'This shows where people are likely to meet the bird, not the path it flies. Worked out with the ',
+            h('a', {href: 'https://github.com/birdnet-team/geomodel', rel: 'noopener'}, 'BirdNET Geomodel'), '. Coastlines from ',
+            h('a', {href: 'https://www.naturalearthdata.com', rel: 'noopener'}, 'Natural Earth'), '.'))));
+
+    let view = null, week = now, timer = null, flying = null, resting = null, curve = null;
+    const travels = M.journey(map.track) >= 7;
+    function show(w) {
+      week = w;
+      const near = Math.round(w) % 48;
+      view?.draw(w);
+      slider.value = near;
+      slider.setAttribute('aria-valuetext', cap(M.weekName(near)));
+      when.textContent = near === now ? 'Today' : cap(M.weekName(near));
+      line.textContent = near === now ? (travels ? 'Slide along the months to see where they go.' : 'These birds stay close to home, so little changes.') : M.weekLine({name, map, week: near});
+      back.hidden = near === now || Boolean(timer);
+      // The bird itself marks the middle of where they all are: flying while they move, standing when they settle.
+      if (flying && view) {
+        const a = map.track[Math.floor(w) % 48], b = map.track[(Math.floor(w) + 1) % 48];
+        const spot = a && b ? view.place([a[0] + (b[0] - a[0]) * (w % 1), a[1] + (b[1] - a[1]) * (w % 1)]) : null;
+        const s = M.stage(map.track, near);
+        const moving = s && (s.key === 'north' || s.key === 'south');
+        for (const [el, on] of [[flying, moving], [resting, !moving]]) {
+          el.hidden = !spot || !on;
+          if (spot) { el.style.left = `${spot.left * 100}%`; el.style.top = `${spot.top * 100}%`; }
+        }
+        const ahead = map.track[(near + 3) % 48];
+        if (a && ahead && Math.abs(ahead[0] - a[0]) > 60) flying.firstChild.classList.toggle('faces-left', ahead[0] < a[0]);
+      }
+    }
+    function stop() {
+      if (timer) cancelAnimationFrame(timer);
+      timer = null;
+      play.textContent = 'Watch the year';
+      if (week % 1) show(Math.round(week) % 48);
+      else back.hidden = week === now;
+    }
+    function start() {
+      const from = Math.round(week) % 48, began = performance.now();
+      play.textContent = 'Stop';
+      const step = (t) => {
+        if (!holder.isConnected) { timer = null; return; }
+        const gone = (t - began) / 300; // a year in about fifteen seconds
+        if (gone >= 48) { timer = null; stop(); show(from); return; }
+        timer = requestAnimationFrame(step);
+        show((from + Math.max(0, gone)) % 48);
+      };
+      timer = requestAnimationFrame(step);
+    }
+
+    const tell = () => {
+      const s = M.story({name, house: house.label, map, curve, week: now});
+      title.textContent = s.title;
+      text.textContent = s.text;
+      chip.textContent = s.stage ? s.stage.text : '';
+      chip.hidden = !s.stage;
+    };
+    tell();
+    show(now);
+    M.read(map).then((grids) => {
+      curve = M.curveAt(map, grids, here?.square ?? null);
+      tell();
+      const aspect = matchMedia('(max-width: 39.99rem)').matches ? 0.92 : 1;
+      view = M.view({map, grids, square: here?.square ?? null, landUrl: '/map-land.json', aspect});
+      holder.style.aspectRatio = String(aspect);
+      holder.append(view.canvas);
+      if (view.square) {
+        holder.append(h('span', {class: `range-house${view.square.left > 0.6 ? ' is-left' : ''}`, style: `left:${view.square.left * 100}%;top:${view.square.top * 100}%`}, h('i'), h('b', null, house.label)));
+      }
+      if (travels && pic?.kind === 'generated' && pic.poses?.flyUp && pic.poses?.flyDown) {
+        const size = matchMedia('(max-width: 39.99rem)').matches ? 58 : 74;
+        flying = h('span', {class: 'range-bird', hidden: true}, flyer(pic.poses, size, false, 420));
+        resting = h('span', {class: 'range-bird is-resting', hidden: true}, h('img', {src: pic.thumbnailUrl || pic.url, alt: '', width: 60, height: 60}));
+        holder.append(flying, resting);
+      }
+      view.ready.then(() => {
+        for (const p of view.names()) holder.append(h('span', {class: 'range-name', style: `left:${p.left * 100}%;top:${p.top * 100}%`}, p.name));
+        show(week);
+      }).catch(() => {});
+      new ResizeObserver(() => view.draw(week)).observe(holder);
+      section.dispatchEvent(new CustomEvent('curve', {detail: curve}));
+    }).catch(() => section.classList.add('is-plain'));
+    return section;
+  }
+
+  /** What this house knows of the bird: the hours and months it comes, its arrivals and its company. */
+  function gardenHabits(house, species, here, today, range) {
+    if (!here?.hours) return null;
+    const total = here.hours.reduce((a, b) => a + b, 0);
+    const parts = [];
+    if (total >= 15) {
+      const peak = Math.max(...here.hours);
+      // The liveliest two hours together, so one lucky hour does not decide it.
+      const pair = here.hours.map((n, i) => n + here.hours[(i + 1) % 24] * 0.99);
+      const best = pair.indexOf(Math.max(...pair));
+      const top = here.hours[best] >= here.hours[(best + 1) % 24] ? best : (best + 1) % 24;
+      parts.push(h('div', {class: 'habit'},
+        h('h3', null, 'Time of day'),
+        h('p', null, `Most often heard around ${hourWords(top)}.`),
+        h('div', {class: 'hours', 'aria-hidden': 'true'}, here.hours.map((n, hr) => h('span', {class: `hour${hr === top ? ' is-peak' : ''}`},
+          h('i', {style: `height:${n ? Math.max(6, Math.round((n / peak) * 100)) : 0}%`}),
+          hr % 6 === 0 ? h('b', null, hr === 0 ? '12 am' : hr === 12 ? 'noon' : `${hr % 12} ${hr < 12 ? 'am' : 'pm'}`) : null)))));
+    }
+    const heardMonths = here.months.filter(Boolean).length;
+    if (heardMonths) {
+      const share = here.months.map((n, i) => (here.listening[i] ? n / here.listening[i] : 0));
+      const most = Math.max(...share);
+      const deaf = here.listening.some((n) => !n);
+      const bars = here.months.map((n, i) => h('span', {class: `hour${here.listening[i] ? '' : ' is-deaf'}`},
+        h('em'), h('i', {style: `height:${n ? Math.max(6, Math.round((share[i] / most) * 100)) : 0}%`}), h('b', null, 'JFMAMJJASOND'[i])));
+      const key = h('p', {class: 'credit'}, `Solid: heard at ${house.label}.${deaf ? ' Striped: not listening yet.' : ''}`);
+      // Once the map has loaded, a pale bar behind each month shows when the bird is expected.
+      range?.addEventListener('curve', (e) => {
+        if (!e.detail) return;
+        const mean = Array.from({length: 12}, (_, m) => e.detail.slice(m * 4, m * 4 + 4).reduce((a, b) => a + b, 0) / 4);
+        const top = Math.max(...mean);
+        if (top < 0.1) return;
+        bars.forEach((bar, i) => { bar.firstChild.style.height = `${Math.round((mean[i] / top) * 100)}%`; });
+        key.textContent = `Solid: heard at ${house.label}. Pale: when these birds are expected in the area.${deaf ? ' Striped: not listening yet.' : ''}`;
+      });
+      parts.push(h('div', {class: 'habit'}, h('h3', null, 'Time of year'),
+        h('p', null, `Heard on ${here.daysHeard === 1 ? 'one day' : `${here.daysHeard} days`}${heardMonths === 1 ? ` in ${new Date(2026, here.months.findIndex(Boolean), 1).toLocaleDateString('en-CA', {month: 'long'})}` : ` in ${word(heardMonths).toLowerCase()} different months`}.`),
+        h('div', {class: 'months has-expected', 'aria-hidden': 'true'}, bars), key));
+    }
+    const arrivals = here.arrivals ?? [];
+    const cameBack = h('p', {class: 'arrivals'});
+    const tellArrivals = (dates) => {
+      cameBack.hidden = !dates.length;
+      cameBack.replaceChildren(h('strong', null, 'Came back: '), `${dates.map((d) => parseDate(d).toLocaleDateString('en-CA', {month: 'long', day: 'numeric', year: 'numeric'})).join('; ')}.`);
+    };
+    tellArrivals(range ? [] : arrivals);
+    // Not when hardly any are about, which is when a different bird is mistaken for this one.
+    range?.addEventListener('curve', (e) => {
+      const M = globalThis.BirdMap;
+      tellArrivals(!e.detail ? arrivals : M.seasons(e.detail)[0]?.all ? [] : arrivals.filter((d) => e.detail[M.weekOf(d)] >= 0.15));
+    });
+    const company = here.companions ?? [];
+    if (!parts.length && !arrivals.length && !company.length) return null;
+    return h('section', {class: 'habits'},
+      h('h2', {class: 'section-title'}, `Its habits at ${house.label}`),
+      h('div', {class: 'habit-cols'}, parts),
+      cameBack,
+      company.length ? h('div', {class: 'company'},
+        h('h3', null, 'Often heard with'),
+        h('div', {class: 'company-row'}, company.map((c) => h('a', {class: 'company-bird', href: to(house, `/bird/${slugOf(c)}`)}, tile(c.speciesKey, c.commonName, 120), h('span', null, c.commonName))))) : null);
+  }
+
   async function birdPage(house, slug) {
     const [species, status, todayFeed] = await Promise.all([
       feed(`species/${slug}.json`),
@@ -1011,6 +1188,22 @@
     const elsewhere = stations.filter((s) => s.id !== house.id && species.houses?.[s.id]);
     const monthDay = (iso) => new Date(iso).toLocaleDateString('en-CA', {timeZone: house.timezone, month: 'long', day: 'numeric', year: 'numeric'});
 
+    const range = migrationMap(house, species, here, today);
+    const quick = globalThis.BirdMap?.facts(species.atlas, pic?.lengthCm) ?? [];
+    // Heard at a time of year when hardly any are about: more likely a mistake than a marvel.
+    const doubt = h('p', {class: 'note', hidden: true});
+    range?.addEventListener('curve', (e) => {
+      const last = here?.days?.[0]?.date;
+      const M = globalThis.BirdMap;
+      if (!e.detail || !last || Math.max(...e.detail) < 0.35) return;
+      const w = M.weekOf(last);
+      if (Math.max(...[-1, 0, 1].map((i) => e.detail[(w + i + 48) % 48])) >= 0.07) return;
+      doubt.textContent = `It would be unusual to hear this bird around ${house.label} in ${M.weekName(w)}, so the latest visit may have been a different bird.`;
+      doubt.hidden = false;
+    });
+    // The newest recording still kept, when there is none from today.
+    const kept = !heardToday && here?.clip ? {commonName: species.commonName, clip: here.clip} : null;
+
     return [
       h('header', {class: `bird-band ${tileClass(species.speciesKey).replace('tile ', '')}`},
         h('div', {class: 'wrap'},
@@ -1019,10 +1212,12 @@
             h('div', {class: 'bird-hero-words'},
               h('h1', null, species.commonName),
               h('p', {class: 'latin'}, species.scientificName),
-              wiki?.description ? h('p', {class: 'kind'}, wiki.description) : null,
-              heardToday || reference ? h('div', {class: 'actions'},
+              species.atlas?.fr ? h('p', {class: 'french'}, 'In French, ', h('span', {lang: 'fr'}, cap(species.atlas.fr))) : null,
+              wiki?.description && !/^species of (\w+ )?bird$/i.test(wiki.description) ? h('p', {class: 'kind'}, wiki.description) : null,
+              heardToday || kept || reference ? h('div', {class: 'actions'},
+                kept ? hearButton(kept, {label: `Hear it ${dayName(here.clip.date, today).replace(/^on \w+, /, 'on ')}`}) : null,
                 heardToday ? hearButton(heardToday, reference ? {label: 'Hear it in the garden'} : {}) : null,
-                reference ? hearButton({commonName: species.commonName, clip: {audioUrl: reference.audioUrl}}, {label: `Hear a clear ${reference.kind}`, plain: Boolean(heardToday)}) : null) : null,
+                reference ? hearButton({commonName: species.commonName, clip: {audioUrl: reference.audioUrl}}, {label: `Hear a clear ${reference.kind}`, plain: Boolean(heardToday || kept)}) : null) : null,
               reference ? h('p', {class: 'credit'}, 'Clear recording by ', h('a', {href: reference.pageUrl, rel: 'noopener'}, reference.recordist), ', from xeno-canto (',
                 h('a', {href: reference.licenceUrl, rel: 'noopener license'}, 'licence'), ').') : null),
             pic?.kind === 'photo' ? h('img', {class: 'bird-portrait is-photo', src: pic.url, alt: `${species.commonName}, photograph`})
@@ -1034,6 +1229,8 @@
               h('li', null, h('strong', null, monthDay(here.firstHeardAt)), ' first visit'),
               h('li', null, h('strong', null, monthDay(here.lastHeardAt)), ' latest visit'))
           : h('p', {class: 'note'}, `This bird has not been heard at ${house.label} yet.`),
+        doubt,
+        range,
         wiki
           ? h('section', {class: 'about'},
               h('div', {class: 'about-words'},
@@ -1045,6 +1242,12 @@
                 h('img', {src: wiki.photo.url, alt: `${species.commonName}, photograph`, width: wiki.photo.width, height: wiki.photo.height, loading: 'lazy'}),
                 h('figcaption', null, 'A photograph from Wikipedia')) : null)
           : null,
+        quick.length
+          ? h('section', null,
+              h('h2', {class: 'section-title'}, 'At a glance'),
+              h('ul', {class: 'facts glance'}, quick.map((q) => h('li', null, h('strong', null, q.value), ` ${q.label}`))))
+          : null,
+        gardenHabits(house, species, here, today, range),
         here
           ? h('section', null,
               h('h2', {class: 'section-title'}, `Visits to ${house.label}`),
@@ -1061,6 +1264,12 @@
           ? h('section', null,
               h('h2', {class: 'section-title'}, 'Also heard at'),
               h('div', {class: 'actions'}, elsewhere.map((s) => h('a', {class: 'button', href: to(s, `/bird/${slug}`)}, s.label))))
+          : null,
+        species.atlas
+          ? h('section', {class: 'sources'},
+              species.atlas.ebird ? h('p', null, h('a', {class: 'button', href: `https://ebird.org/species/${encodeURIComponent(species.atlas.ebird)}`, rel: 'noopener'}, 'Maps and photos on eBird')) : null,
+              h('p', {class: 'credit'}, 'Weight and food from EltonTraits 1.0. Names and world status from Wikidata.',
+                species.atlas.population ? ' Changes in numbers from the North American Breeding Bird Survey, counted each year by volunteers. Contains information licensed under the Open Government Licence – Canada.' : null))
           : null),
       footer(house, null),
     ];

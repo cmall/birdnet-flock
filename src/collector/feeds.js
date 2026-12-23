@@ -6,7 +6,8 @@
  *   <station>/days/index.json     every day with birds, newest first (the calendar)
  *   <station>/birds.json          every species the house has ever heard
  *   <station>/days/<date>.json    one day's birds as visits
- *   species/<sci-slug>.json       Wikipedia summary + when each house has heard it
+ *   species/<sci-slug>.json       Wikipedia summary, facts, its map, and its habits at each house
+ *   maps/<sci-slug>.webp          where the bird is through the year (see atlas.js)
  *   <station>/years/<year>.json   the year in review
  *   illustrations.json            speciesKey → bird art
  *
@@ -20,9 +21,12 @@ import {summarizeDay, groupVisits} from './visits.js';
 import {localDate, addDays} from './time.js';
 import {streakEnding, returnOn, milestoneCrossed, yearReview} from './story.js';
 import {sunTimes, clockAt} from './sun.js';
+import {habits, companions} from './habits.js';
 
 export const FEED_API_VERSION = 1;
 const SPECIES_DAYS_KEPT = 60;
+/** Raise this when species files gain something, so every one is written again on the next run. */
+export const SPECIES_FORMAT = 2;
 
 /** Species file slug from the scientific name: "Cyanocitta stelleri" → "cyanocitta-stelleri". @param {string} sciName */
 export const speciesSlug = (sciName) => normalizeSpeciesKey(sciName);
@@ -32,8 +36,9 @@ export const speciesSlug = (sciName) => normalizeSpeciesKey(sciName);
  * @param {import('./db.js').CollectorDb} deps.db
  * @param {import('./config.js').CollectorConfig} deps.cc
  * @param {import('./config.js').Station[]} deps.stations
+ * @param {Awaited<ReturnType<typeof import('./atlas.js').openAtlas>>} [deps.atlas]
  */
-export function createFeedWriter({db, cc, stations}) {
+export function createFeedWriter({db, cc, stations, atlas}) {
   const base = cc.feedPublicBaseUrl;
   const stationInfo = (/** @type {import('./config.js').Station} */ s) => ({id: s.id, label: s.label, timezone: s.timezone, color: s.color, siteUrl: s.siteUrl});
 
@@ -49,6 +54,14 @@ export function createFeedWriter({db, cc, stations}) {
       for (const s of db.speciesAtStation(station.id, station.minConfidence)) if (station.blockSpecies.includes(s.sciName)) dates.delete(s.speciesKey);
       datesCache.set(station.id, dates);
     }
+    return dates;
+  };
+
+  /** @type {Map<string, string[]>} */
+  const listenedCache = new Map();
+  const listenedDates = (/** @type {import('./config.js').Station} */ station) => {
+    let dates = listenedCache.get(station.id);
+    if (!dates) listenedCache.set(station.id, dates = db.daysForStation(station.id, station.minConfidence).map((d) => d.date));
     return dates;
   };
 
@@ -205,6 +218,15 @@ export function createFeedWriter({db, cc, stations}) {
           lastHeardAt: detections[detections.length - 1]?.detectedAt ?? null,
           daysHeard: byDate.size,
           days,
+          // The 75 km square of the map the house is in; its position is never published.
+          square: atlas?.square(station.latitude, station.longitude) ?? null,
+          ...habits({detections, listened: listenedDates(station)}),
+          companions: companions(db.companyKept(station.id, species.sciName, station.minConfidence))
+            .filter((c) => !station.blockSpecies.includes(c.scientificName)),
+          clip: (() => {
+            const clip = db.latestClip(station.id, species.speciesKey);
+            return clip ? {date: clip.date, audioUrl: `${base}/${clip.audioPath}`} : null;
+          })(),
         };
       }
       const wiki = species.wiki?.status === 'ok' ? species.wiki : null;
@@ -217,6 +239,7 @@ export function createFeedWriter({db, cc, stations}) {
         wikipedia: wiki
           ? {title: wiki.title, url: wiki.url, description: wiki.description ?? null, extract: wiki.extract, photo: wiki.photo ?? null, credit: wiki.credit}
           : null,
+        atlas: (await atlas?.bird(speciesSlug(species.sciName))) ?? null,
         houses,
       });
     },

@@ -872,3 +872,64 @@ h1:focus { outline: none; }
 }
 
 .perch-bird.is-arriving:hover::after, .perch-bird.is-arriving:focus-visible::after { opacity: 0; }
+
+/* ---- a bird's year on the map ------------------------------------------------ */
+.range-cols { display: grid; gap: var(--s-4); margin-top: var(--s-3); align-items: start; }
+@media (min-width: 56rem) {
+  .range-cols { grid-template-columns: minmax(0, 34rem) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 var(--s-6); }
+  .range-sheet { grid-area: 1 / 1 / 3 / 2; }
+}
+.range-sheet { background: var(--paper); border-radius: var(--r-l); box-shadow: var(--lift); padding: var(--s-2) var(--s-2) var(--s-3); }
+.range-map { position: relative; overflow: hidden; border-radius: calc(var(--r-l) - var(--s-2)); background: linear-gradient(#9fd4f7, #cfeafb); aspect-ratio: 1; }
+@media (max-width: 39.99rem) { .range-map { aspect-ratio: 0.92; } }
+.range-map canvas { display: block; width: 100%; height: 100%; }
+.range.is-plain .range-sheet, .range.is-plain .range-week, .range.is-plain .range-key { display: none; }
+.range-name { position: absolute; translate: -50% -50%; font-size: 0.875rem; font-weight: 700; color: #16233a; opacity: 0.5; white-space: nowrap; pointer-events: none; }
+.range-house { position: absolute; z-index: 3; width: 0; height: 0; }
+.range-house i { position: absolute; width: 1.15rem; height: 1.15rem; translate: -50% -50%; border-radius: 50%; background: var(--house); border: 3px solid #fff; box-shadow: 0 2px 5px rgba(22, 35, 58, 0.35); }
+.range-house b { position: absolute; right: 0.95rem; translate: 0 -50%; padding: 0.1rem 0.6rem; border-radius: var(--r-pill); background: #fff; color: var(--house); font-family: var(--font-display); font-size: 1rem; line-height: 1.5; white-space: nowrap; box-shadow: 0 2px 5px rgba(22, 35, 58, 0.22); }
+.range-house:not(.is-left) b { right: auto; left: 0.95rem; }
+.range-bird { position: absolute; z-index: 4; width: 0; height: 0; pointer-events: none; filter: drop-shadow(0 6px 4px rgba(22, 35, 58, 0.28)); }
+.range-bird[hidden] { display: none; }
+.range-bird.is-resting img { width: 3.75rem; height: 3.75rem; max-width: none; object-fit: contain; translate: -50% -85%; }
+.range-year { padding: var(--s-3) var(--s-2) 0; }
+.range-year input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 2.75rem; margin: 0; background: transparent; cursor: pointer; }
+.range-year input::-webkit-slider-runnable-track { height: 0.7rem; border-radius: var(--r-pill); background: linear-gradient(90deg, #b5ddf6, #c5e9b4 30%, #ffe08a 52%, #ffc79a 76%, #b5ddf6); }
+.range-year input::-moz-range-track { height: 0.7rem; border-radius: var(--r-pill); background: linear-gradient(90deg, #b5ddf6, #c5e9b4 30%, #ffe08a 52%, #ffc79a 76%, #b5ddf6); }
+.range-year input::-webkit-slider-thumb { -webkit-appearance: none; width: 2.25rem; height: 2.25rem; margin-top: -0.78rem; border-radius: 50%; background: var(--house); border: 4px solid #fff; box-shadow: 0 2px 7px rgba(22, 35, 58, 0.4); }
+.range-year input::-moz-range-thumb { width: 1.75rem; height: 1.75rem; border-radius: 50%; background: var(--house); border: 4px solid #fff; box-shadow: 0 2px 7px rgba(22, 35, 58, 0.4); }
+.range-months { display: grid; grid-template-columns: repeat(12, 1fr); padding-inline: 0.5rem; text-align: center; font-size: var(--t-small); font-weight: 700; color: var(--ink-soft); }
+.range-months .is-now { color: var(--house); text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 0.2em; }
+.range-stage { display: inline-block; padding: 0.2rem 0.9rem; border-radius: var(--r-pill); background: #ffe2b0; font-weight: 700; margin-bottom: var(--s-2); }
+.range-stage[hidden] { display: none; }
+.range-story { font-size: var(--t-lead); line-height: 1.4; }
+.range-week { display: grid; gap: var(--s-3); padding: var(--s-3) var(--s-2) 0; }
+.range-week > div:first-child { min-height: 5.4rem; }
+.range-buttons { display: flex; flex-wrap: wrap; gap: var(--s-2); }
+.range-buttons .button { flex: 1 1 auto; justify-content: center; }
+.range-when { font-family: var(--font-display); font-weight: 700; font-size: var(--t-lead); }
+.range-key { list-style: none; margin: var(--s-4) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 0.35rem var(--s-3); font-size: var(--t-small); }
+.range-key li { display: flex; align-items: center; gap: 0.45rem; }
+.range-key li::before { content: ""; width: 1.4rem; height: 1.4rem; border-radius: 0.4rem; background: var(--k); }
+.key-1 { --k: #ffd68a; } .key-2 { --k: #ffb04a; } .key-3 { --k: #f08026; }
+.bird-page .credit { font-size: var(--t-small); color: var(--ink-soft); margin-top: var(--s-3); max-width: 60ch; }
+.bird-hero .french { color: #2c3a55; }
+
+/* ---- its habits here ----------------------------------------------------------- */
+.bird-page .facts.glance { margin-top: var(--s-3); grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); }
+.button[hidden], .arrivals[hidden] { display: none; }
+.habit-cols { display: grid; gap: var(--s-4); margin-top: var(--s-3); }
+@media (min-width: 46rem) { .habit-cols { grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr)); gap: var(--s-5); } }
+.habits h3 { font-size: 1.5rem; }
+.habit p + .hours, .habit p + .months { margin-top: var(--s-3); }
+.habit .credit { margin-top: var(--s-2); }
+.months .hour em { position: absolute; inset: auto 0 0; border-radius: 0.3rem 0.3rem 0 0; background: #ffd9a0; transition: height 0.5s; }
+.months.has-expected .hour i { position: relative; width: 56%; margin-inline: auto; background: var(--house); }
+.months .hour.is-deaf { background: repeating-linear-gradient(135deg, #e6edf4 0 5px, #f3f7fa 5px 10px); }
+.arrivals { margin-top: var(--s-4); }
+.company { margin-top: var(--s-5); }
+.company-row { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: var(--s-3); margin-top: var(--s-3); max-width: 46rem; }
+.company-bird { display: grid; gap: 0.4rem; font-weight: 700; line-height: 1.2; text-decoration: none; }
+.company-bird:hover span { text-decoration: underline; }
+.company-bird .tile { width: 100%; }
+.sources { margin-top: var(--s-6); }

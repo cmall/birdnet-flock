@@ -9,14 +9,16 @@
  * @module collector
  */
 
-import {readJson} from '../util/json-file.js';
+import path from 'node:path';
+import {readJson, writeJson} from '../util/json-file.js';
 import {normalizeSpeciesKey} from '../species/normalize.js';
 import {loadCollectorConfig, loadStations} from './config.js';
 import {openCollectorDb} from './db.js';
 import {createBirdNetPiAdapter} from './adapters/birdnet-pi.js';
 import {createWikipedia} from './wikipedia.js';
 import {createClipCopier} from './clips.js';
-import {createFeedWriter} from './feeds.js';
+import {createFeedWriter, SPECIES_FORMAT} from './feeds.js';
+import {openAtlas} from './atlas.js';
 import {loadIllustrations} from './illustrations.js';
 import {publishLocalPoses} from './poses.js';
 import {loadReferenceSongs} from './xeno-canto.js';
@@ -146,10 +148,15 @@ export async function runCollect(deps, opts = {}) {
     }
 
     // ---- 3. clips + feeds -----------------------------------------------------
-    const feeds = createFeedWriter({db, cc, stations});
+    const atlas = await openAtlas({feedDir: cc.feedDir, publicBase: cc.feedPublicBaseUrl, logger});
+    const feeds = createFeedWriter({db, cc, stations, atlas});
     const clips = createClipCopier({db, cc, fetchImpl, logger});
     let clipsCopied = 0;
     let clipsPruned = 0;
+    // Species files are only written when something about them changes: a new visit, a
+    // recording that has gone, or a newer version of this program with more to say.
+    const formatFile = path.join(cc.feedDir, 'species', 'format.json');
+    let staleSpecies = (await readJson(formatFile, null))?.format !== SPECIES_FORMAT;
     /** @type {Record<string, {today: string, speciesToday: number, days: number, speciesEver: number}>} */
     const perStation = {};
     for (const station of stations) {
@@ -168,6 +175,7 @@ export async function runCollect(deps, opts = {}) {
       if (cc.clipKeepDays > 0) {
         const pruned = await clips.pruneBefore(station, addDays(today, -cc.clipKeepDays));
         clipsPruned += pruned.length;
+        if (pruned.length) staleSpecies = true;
         for (const date of pruned) days.add(date);
       }
       for (const date of days) await feeds.writeDay(station, date, now);
@@ -175,8 +183,9 @@ export async function runCollect(deps, opts = {}) {
     }
     const allSpecies = db.allSpecies();
     for (const s of allSpecies) {
-      if (opts.rebuild || touchedSpecies.has(s.sciName)) await feeds.writeSpecies(s, now);
+      if (opts.rebuild || staleSpecies || touchedSpecies.has(s.sciName)) await feeds.writeSpecies(s, now);
     }
+    await writeJson(formatFile, {format: SPECIES_FORMAT});
     const weather = await loadWeather({
       stations,
       url: cc.weatherUrl,

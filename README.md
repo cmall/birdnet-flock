@@ -191,6 +191,15 @@ At medium quality a bird costs about 16 US cents, once. The drawings are kept in
 `data/poses/` and published with the feeds on the next `collect`. Without poses
 everything still works: birds glide in and sleep with their eyes open.
 
+### The bird pages: maps and facts
+
+Each bird's page shows where that bird is through the year, when to expect it, how big it
+is, what it eats, how its numbers have changed, and its habits in that garden. The maps
+and facts are in `src/collector/atlas/`, made once by [tools/atlas](tools/atlas/README.md);
+nothing is asked of another service when a page is opened. They cover the 410 birds of
+southern British Columbia and its neighbours. For another part of the Americas, run the
+tool with your own `--box`. A bird that is not in the atlas simply has no map.
+
 ## Privacy and safety
 
 - A station's microphone can catch voices. The collector copies only one short
@@ -202,7 +211,8 @@ everything still works: birds glide in and sleep with their eyes open.
   front of all of it.
 - A station's latitude and longitude are used only to ask for the weather and air
   quality (rounded to about a kilometre) and to work out sunrise, sunset and the
-  aurora. They are never written to the public feeds; only the results are.
+  aurora. They are never written to the public feeds; only the results
+  are, and the 75 km map square the house is in, which places it on a bird's map.
 - The site sets no cookies and has no analytics. A reader's choices (movement off,
   kitchen screen) are kept in their own browser. It does load its typefaces from
   Google Fonts, and drawings and recordings from wherever they are hosted.

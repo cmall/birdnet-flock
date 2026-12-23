@@ -8,3 +8,4 @@ data/
 .DS_Store
 _to_delete*/
 __pycache__/
+tools/atlas/cache/

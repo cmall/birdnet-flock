@@ -247,6 +247,28 @@ export async function openCollectorDb(file) {
         .all(stationId, sciName, minConfidence)
         .map(toDetection);
     },
+    /**
+     * For each other bird at a station: in how many of this bird's hours it was heard too, and in how many hours at all.
+     * @param {string} stationId @param {string} sciName @param {number} minConfidence
+     */
+    companyKept(stationId, sciName, minConfidence) {
+      const hour = "local_date || ' ' || substr(local_time, 1, 2)";
+      const where = 'station_id = ? AND COALESCE(confidence, 1) >= ?';
+      const mine = `SELECT DISTINCT ${hour} FROM detections WHERE ${where} AND sci_name = ?`;
+      const one = (/** @type {string} */ sql, /** @type {any[]} */ ...args) => Number(/** @type {any} */ (db.prepare(sql).get(...args)).n);
+      return {
+        slots: one(`SELECT COUNT(DISTINCT ${hour}) AS n FROM detections WHERE ${where} AND sci_name = ?`, stationId, minConfidence, sciName),
+        all: one(`SELECT COUNT(DISTINCT ${hour}) AS n FROM detections WHERE ${where}`, stationId, minConfidence),
+        others: db
+          .prepare(
+            `SELECT species_key, MAX(common_name) AS common_name, sci_name, COUNT(DISTINCT ${hour}) AS total,
+                    COUNT(DISTINCT CASE WHEN ${hour} IN (${mine}) THEN ${hour} END) AS together
+             FROM detections WHERE ${where} AND sci_name <> ? GROUP BY sci_name HAVING together >= 5`
+          )
+          .all(stationId, minConfidence, sciName, stationId, minConfidence, sciName)
+          .map((r) => ({speciesKey: String(r.species_key), commonName: String(r.common_name), sciName: String(r.sci_name), total: Number(r.total), together: Number(r.together)})),
+      };
+    },
     /** @param {string} stationId */
     lastDetectionAt(stationId) {
       const r = /** @type {any} */ (db.prepare('SELECT MAX(detected_at) AS t FROM detections WHERE station_id = ?').get(stationId));
@@ -278,6 +300,13 @@ export async function openCollectorDb(file) {
             spectrogramPath: /** @type {string | null} */ (r.spectrogram_path),
           }
         : null;
+    },
+    /** The newest recording of a bird that is still kept. @param {string} stationId @param {string} speciesKey */
+    latestClip(stationId, speciesKey) {
+      const r = /** @type {any} */ (db
+        .prepare('SELECT local_date, audio_path FROM clips WHERE station_id = ? AND species_key = ? AND audio_path IS NOT NULL ORDER BY local_date DESC LIMIT 1')
+        .get(stationId, speciesKey));
+      return r ? {date: String(r.local_date), audioPath: String(r.audio_path)} : null;
     },
     /** Days before `date` that still have clips. @param {string} stationId @param {string} date */
     clipDatesBefore(stationId, date) {

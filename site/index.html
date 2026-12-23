@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible+Next:ital,wght@0,400;0,700;1,400&family=Bricolage+Grotesque:opsz,wght@12..96,700&display=swap" rel="stylesheet">
-  <!-- Raise v= on both lines whenever flock.css or flock.js changes, so browsers and Cloudflare fetch the new files. -->
+  <!-- Raise v= on these lines whenever flock.css, flock.js or bird-map.js changes, so browsers and Cloudflare fetch the new files. -->
   <link rel="stylesheet" href="/flock.css?v=4">
 </head>
 <body>
@@ -21,6 +21,7 @@
     <p class="loading">Looking for birds…</p>
   </main>
   <noscript><p class="loading">This page needs JavaScript turned on to show the birds.</p></noscript>
+  <script src="/bird-map.js?v=4" defer></script>
   <script src="/flock.js?v=4" defer></script>
 </body>
 </html>
