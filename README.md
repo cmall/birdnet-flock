@@ -151,6 +151,10 @@ image model for one drawing, removes the background and any painted ground under
 feet (so the bird can perch anywhere), and stores it. Each species
 is drawn once and cached, with a daily cap, so the cost is small and one-time.
 
+**More than one house:** the generator listens to one station, `BIRD_DETECTOR_URL`. Set
+`BIRD_FAMILY_FEEDS_URL` to the family site's feeds (`https://<site>/bird-feeds`) so it
+also draws birds that only the other houses have heard.
+
 Run `npm install --omit=dev` first; the generator is the one part that needs packages.
 
 - **Your own OpenAI key:** set `BIRD_IMAGE_PROVIDER=openai` and `BIRD_IMAGE_API_KEY`.

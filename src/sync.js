@@ -13,6 +13,7 @@ import path from 'node:path';
 
 import {normalizeSpeciesKey} from './species/normalize.js';
 import {createDetectionSource, getRecentBirds} from './detections/index.js';
+import {familySpecies} from './detections/family-feeds.js';
 import {createProvider} from './provider/index.js';
 import {createStorage} from './assets/storage.js';
 import {createAssetStore} from './assets/store.js';
@@ -128,6 +129,32 @@ export async function runSync(deps, opts = {}) {
     }
 
     manifestBirds.push(manifestBird({...bird, speciesKey}, record, profile));
+  }
+
+  // 3. birds only the family's other houses have heard: drawn, but not in this scene.
+  // This station's own birds went first, so they have first call on the day's cap.
+  if (config.familyFeedsUrl && opts.requestId !== 'seed') {
+    const done = new Set(manifestBirds.map((b) => b.speciesKey));
+    const others = await familySpecies(config.familyFeedsUrl, {logger: log}).catch((err) => {
+      log.warn('could not read the family feeds', {error: err?.message});
+      return [];
+    });
+    for (const species of others) {
+      if (done.has(species.speciesKey)) continue;
+      const existing = await store.get({
+        speciesKey: species.speciesKey,
+        styleKey: config.styleKey,
+        styleVersion: config.styleVersion,
+      });
+      if (existing?.status === 'ready' || existing?.status === 'disabled') continue;
+      const allowGenerate = budget > 0 && !config.adminReviewRequired;
+      const record = await ensureAsset(species, {allowGenerate, requestId});
+      if (allowGenerate && record.status === 'ready') {
+        await counter.increment();
+        budget -= 1;
+        log.info('drew a bird heard at another house', {speciesKey: species.speciesKey});
+      }
+    }
   }
 
   const manifest = composeManifest(config, manifestBirds);

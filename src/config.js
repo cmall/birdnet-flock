@@ -83,6 +83,8 @@ export function loadConfig() {
     detector: str('BIRD_DETECTOR', 'mock') ?? 'mock', // 'birdnetpi-http' | 'mock'
     detectorBaseUrl: str('BIRD_DETECTOR_URL', 'http://localhost'),
     detectorAuthHeader: str('BIRD_DETECTOR_AUTH'), // optional "Header: value"
+    // A family site's feeds: also draw the birds its other houses hear.
+    familyFeedsUrl: str('BIRD_FAMILY_FEEDS_URL'),
     detectorMinConfidence: float('BIRD_DETECTOR_MIN_CONFIDENCE', 0.7),
 
     // Storage — a directory on the server that the web server also serves as

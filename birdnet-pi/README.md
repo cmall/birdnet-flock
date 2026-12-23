@@ -31,6 +31,31 @@ The installer:
 It changes nothing in BirdNET-Pi itself. Run it again to update, and
 `~/birdnet-flock/uninstall.sh` to remove it.
 
+## Optional: a gentler human filter
+
+BirdNET-Pi throws away a bird when any human sound is among its top ten guesses for
+that moment or the ones beside it, even a very unlikely guess. An engine or a hum
+can be enough. `install-human-filter.sh` changes the rule to a score: a moment is
+dropped when it, or one beside it, scores 0.30 or more for a human sound.
+
+The trade-off is privacy: a faint or distant voice can end up in the background of
+a saved clip. It applies only while Privacy Threshold is 0 in BirdNET-Pi's settings.
+
+With a copy of this folder on the Pi, run `./install-human-filter.sh`, or add
+`--remove` to go back.
+
+It lives outside the BirdNET-Pi folder, so updates leave it in place. If an update
+changes BirdNET-Pi so much that it no longer fits, analysis carries on with the
+built-in filter. **After updating BirdNET-Pi, check it:**
+
+```bash
+sudo systemctl restart birdnet_analysis; sleep 15
+sudo journalctl -u birdnet_analysis --since "-1min" -o cat | grep "human filter"
+```
+
+`by score, 0.3 or more` means it is working. `not applied`, or nothing, means it
+needs attention.
+
 ## The API
 
 | Endpoint | Returns |
