@@ -58,7 +58,9 @@ Poses reach the site through `illustrations.json`, from either source:
 `node bin/birds.js poses` draws the three poses for every bird in the illustration
 list that does not have them yet (about 16 US cents a bird at medium quality), checks
 each one, and keeps only those that pass. It honours `BIRD_GENERATION_DRY_RUN`. A bird
-that is later redrawn loses its poses until the command is run again.
+that is later redrawn loses its poses until the command is run again. With
+`BIRD_GENERATION_POSES=true`, `birds sync` draws missing poses by itself and publishes
+them in the illustration API.
 
 ### The sky
 

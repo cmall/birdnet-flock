@@ -23,6 +23,7 @@ import {buildSeed, layoutScene} from './scene/layout.js';
 import {loadRuntime} from './runtime.js';
 import {createSightings} from './sightings.js';
 import {writePublicApi} from './api/public.js';
+import {drawMissingPoses} from './poses/auto.js';
 
 /** Read/increment a small per-day generation counter (cost cap). */
 async function dailyCounter(storageDir, logger) {
@@ -165,9 +166,19 @@ export async function runSync(deps, opts = {}) {
     immutable: false,
     overwrite: true,
   });
-  await writePublicApi({config, store, storage, manifest, sightings: seen, logger: log}).catch((err) =>
-    log.warn('could not write public api', {error: err?.message})
-  );
+  const publish = () => writePublicApi({config, store, storage, manifest, sightings: seen, logger: log}).catch((err) => {
+    log.warn('could not write public api', {error: err?.message});
+    return null;
+  });
+  const published = await publish();
+  // 5. the same birds asleep and in flight. Last, so a new bird is up while these are drawn.
+  if (published && opts.requestId !== 'seed') {
+    const made = await drawMissingPoses({config, store, list: published.list, logger: log}).catch((err) => {
+      log.warn('could not draw poses', {error: err?.message});
+      return 0;
+    });
+    if (made) await publish();
+  }
   log.info('sync complete', {
     species: manifest.birds.length,
     scened: manifest.scene.length,

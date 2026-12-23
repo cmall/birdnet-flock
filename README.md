@@ -185,6 +185,8 @@ node bin/birds.js poses                                 # draws what is missing
 ```
 
 It needs `BIRD_IMAGE_API_KEY` and works from the drawings in `BIRD_ILLUSTRATIONS_URL`.
+Set `BIRD_GENERATION_POSES=true` to have `birds sync` do this for each new bird by itself,
+within the same daily cap; it tries a bird three times at most.
 At medium quality a bird costs about 16 US cents, once. The drawings are kept in
 `data/poses/` and published with the feeds on the next `collect`. Without poses
 everything still works: birds glide in and sleep with their eyes open.

@@ -109,24 +109,29 @@ export async function redraw({apiKey, model, quality, prompt, reference, fetchIm
 /**
  * @param {Object} o
  * @param {import('../config.js').BirdConfig} o.config
- * @param {import('../collector/config.js').CollectorConfig} o.cc
+ * @param {Pick<import('../collector/config.js').CollectorConfig, 'illustrationsUrl' | 'posesDir'> & {userAgent?: string, timeoutMs?: number}} o.cc
+ * @param {any} [o.list]  the illustration list itself, when the caller already has it
  * @param {import('../logger.js').Logger} [o.logger]
  * @param {typeof fetch} [o.fetchImpl]
  * @param {(line: string) => void} [o.say]
  * @param {typeof redraw} [o.redrawImpl]            for tests
  * @param {{species?: string[], limit?: number, force?: boolean, model?: string, quality?: string, parallel?: number, maxImages?: number, dryRun?: boolean}} [options]
  */
-export async function runPoses({config, cc, logger, fetchImpl = fetch, say = () => {}, redrawImpl = redraw}, options = {}) {
+export async function runPoses({config, cc, list, logger, fetchImpl = fetch, say = () => {}, redrawImpl = redraw}, options = {}) {
   const model = options.model || process.env.BIRD_POSE_MODEL || 'gpt-image-2.6-sunburst';
   const quality = options.quality || process.env.BIRD_POSE_QUALITY || 'medium';
   const dryRun = options.dryRun ?? config.dryRun;
   const maxImages = options.maxImages ?? 400;
   if (!cc.illustrationsUrl || cc.illustrationsUrl === 'off') throw new Error('poses need drawings to start from: set BIRD_ILLUSTRATIONS_URL to the illustration list');
 
-  const res = await fetchJson(fetchImpl, cc.illustrationsUrl, {headers: {'user-agent': cc.userAgent}, timeoutMs: cc.timeoutMs});
-  if (res.status !== 200 || !res.json) throw new Error(`the illustration list answered ${res.status}`);
-  const drawings = mapIllustrations(res.json, cc.illustrationsUrl);
-  const names = new Map((res.json.birds ?? []).map((/** @type {any} */ b) => [b.speciesKey, b.commonName]));
+  let json = list;
+  if (!json) {
+    const res = await fetchJson(fetchImpl, cc.illustrationsUrl, {headers: {'user-agent': cc.userAgent ?? 'birdnet-flock'}, timeoutMs: cc.timeoutMs});
+    if (res.status !== 200 || !res.json) throw new Error(`the illustration list answered ${res.status}`);
+    json = res.json;
+  }
+  const drawings = mapIllustrations(json, cc.illustrationsUrl);
+  const names = new Map((json.birds ?? []).map((/** @type {any} */ b) => [b.speciesKey, b.commonName]));
 
   const manifestFile = path.join(cc.posesDir, 'manifest.json');
   /** @type {Record<string, any>} */

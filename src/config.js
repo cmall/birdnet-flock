@@ -121,6 +121,8 @@ export function loadConfig() {
     generateMinConfidence: float('BIRD_GENERATION_MIN_CONFIDENCE', 0.7),
 
     // Review workflow
+    // Also draw each new bird asleep and in flight (about four times the cost per bird).
+    drawPoses: bool('BIRD_GENERATION_POSES', false),
     adminReviewRequired: bool('BIRD_ADMIN_REVIEW_REQUIRED', false),
 
     logLevel: str('BIRD_LOG_LEVEL', 'info') ?? 'info',

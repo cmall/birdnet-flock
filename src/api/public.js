@@ -15,6 +15,10 @@
  * @module api/public
  */
 
+import path from 'node:path';
+import {publishLocalPoses} from '../collector/poses.js';
+import {posesDirFor} from '../poses/auto.js';
+
 export const API_VERSION = 1;
 
 /**
@@ -79,15 +83,27 @@ export async function writePublicApi(deps) {
   }
   const keys = new Set([...bySpecies.keys(), ...Object.keys(sightings)]);
 
+  // Extra poses this generator has drawn, copied next to the drawings.
+  const poses = await publishLocalPoses({
+    posesDir: posesDirFor(config),
+    feedDir: path.join(path.resolve(config.storageDir), config.storagePrefix),
+    publicBase: absolute(config, config.publicBaseUrl.replace(/\/+$/, '')) ?? '',
+    logger: deps.logger,
+  });
+
   const birds = [...keys].map((speciesKey) => {
     const recs = bySpecies.get(speciesKey) ?? [];
     const seen = sightings[speciesKey];
     const any = recs.find((r) => r.styleKey === site) ?? recs[0];
-    /** @type {Record<string, ReturnType<typeof publicImage>>} */
+    /** @type {Record<string, ReturnType<typeof publicImage> & {poses?: import('../collector/poses.js').Poses}>} */
     const styles = {};
     for (const r of recs) {
       const img = publicImage(config, r);
-      if (img) styles[r.styleKey] = img;
+      if (!img) continue;
+      // Only on the drawing they were made from.
+      const extra = poses[speciesKey];
+      const fits = extra && (extra.source === img.url || img.sameDrawingAs?.includes(extra.source));
+      styles[r.styleKey] = fits ? {...img, poses: extra.poses} : img;
     }
     return {
       speciesKey,
@@ -156,5 +172,5 @@ export async function writePublicApi(deps) {
     },
   });
   deps.logger?.info('public api written', {birds: birds.length, recent: recent.length});
-  return {birds: birds.length, recent: recent.length};
+  return {birds: birds.length, recent: recent.length, list: {birds}};
 }
