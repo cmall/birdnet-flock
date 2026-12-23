@@ -204,6 +204,7 @@ export function createEnsureAsset(deps) {
       record.baselineSource = 'auto';
       record.relativeScale = processed.relativeScale;
       record.processedImageUrl = full.url;
+      record.sameDrawingAs = undefined; // a new drawing: poses made from the old one no longer match
       record.thumbnailUrl = thumb.url;
       record.animationProfile = profile;
       record.reviewStatus = config.adminReviewRequired ? 'unreviewed' : (record.reviewStatus ?? 'unreviewed');

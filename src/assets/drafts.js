@@ -261,6 +261,7 @@ export function createDrafts(deps) {
         baseline: draft.baseline,
         baselineSource: 'auto',
         processedImageUrl: fullOut.url,
+        sameDrawingAs: undefined, // a new drawing: poses made from the old one no longer match
         thumbnailUrl: thumbOut.url,
         provider: draft.provider,
         model: draft.model,
