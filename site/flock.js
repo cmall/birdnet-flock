@@ -1223,14 +1223,6 @@
             pic?.kind === 'photo' ? h('img', {class: 'bird-portrait is-photo', src: pic.url, alt: `${species.commonName}, photograph`})
               : pic ? h('img', {class: 'bird-portrait', src: pic.url, alt: `${species.commonName}, illustration`, width: 512, height: 512}) : null))),
       h('article', {class: 'bird-page wrap'},
-        here
-          ? h('ul', {class: 'facts'},
-              h('li', null, h('strong', null, `${here.daysHeard} ${here.daysHeard === 1 ? 'day' : 'days'}`), ` heard at ${house.label}`),
-              h('li', null, h('strong', null, monthDay(here.firstHeardAt)), ' first visit'),
-              h('li', null, h('strong', null, monthDay(here.lastHeardAt)), ' latest visit'))
-          : h('p', {class: 'note'}, `This bird has not been heard at ${house.label} yet.`),
-        doubt,
-        range,
         wiki
           ? h('section', {class: 'about'},
               h('div', {class: 'about-words'},
@@ -1242,6 +1234,14 @@
                 h('img', {src: wiki.photo.url, alt: `${species.commonName}, photograph`, width: wiki.photo.width, height: wiki.photo.height, loading: 'lazy'}),
                 h('figcaption', null, 'A photograph from Wikipedia')) : null)
           : null,
+        here
+          ? h('ul', {class: 'facts'},
+              h('li', null, h('strong', null, `${here.daysHeard} ${here.daysHeard === 1 ? 'day' : 'days'}`), ` heard at ${house.label}`),
+              h('li', null, h('strong', null, monthDay(here.firstHeardAt)), ' first visit'),
+              h('li', null, h('strong', null, monthDay(here.lastHeardAt)), ' latest visit'))
+          : h('p', {class: 'note'}, `This bird has not been heard at ${house.label} yet.`),
+        doubt,
+        range,
         quick.length
           ? h('section', null,
               h('h2', {class: 'section-title'}, 'At a glance'),

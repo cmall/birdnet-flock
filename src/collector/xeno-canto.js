@@ -26,11 +26,13 @@ export function pickRecording(json) {
     const parts = String(len ?? '').split(':').map(Number);
     return parts.some(Number.isNaN) ? 0 : parts.reduce((t, n) => t * 60 + n, 0);
   };
+  // Some are uncompressed and ten times the size, which is a long wait on a phone.
+  const heavy = (/** @type {any} */ r) => Number(/\.(wav|flac)$/i.test(r['file-name'] ?? ''));
   const usable = (Array.isArray(json?.recordings) ? json.recordings : [])
     .filter((/** @type {any} */ r) => r && typeof r.file === 'string' && /^https:\/\//.test(r.file) && /^\d+$/.test(String(r.id)))
     .filter((/** @type {any} */ r) => { const s = seconds(r.length); return s >= 5 && s <= 60; })
     .sort((/** @type {any} */ a, /** @type {any} */ b) =>
-      Number(/song/i.test(b.type ?? '')) - Number(/song/i.test(a.type ?? '')) || seconds(a.length) - seconds(b.length));
+      Number(/song/i.test(b.type ?? '')) - Number(/song/i.test(a.type ?? '')) || heavy(a) - heavy(b) || seconds(a.length) - seconds(b.length));
   const r = usable[0];
   if (!r) return null;
   const licence = String(r.lic ?? '');

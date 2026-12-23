@@ -933,3 +933,6 @@ h1:focus { outline: none; }
 .company-bird:hover span { text-decoration: underline; }
 .company-bird .tile { width: 100%; }
 .sources { margin-top: var(--s-6); }
+/* About the bird comes first, close under its portrait. */
+.bird-page > .about:first-child .section-title, .bird-page > .about:first-child .photo-figure { margin-top: 0; }
+.bird-page > .about + .facts, .bird-page > .about + .note { margin-top: var(--s-5); }
