@@ -57,15 +57,17 @@ jobs:
           TARGETS: ${{ vars.DEPLOY_TARGETS }}
         run: |
           set -euo pipefail
+          # GitHub saves a variable of several lines with Windows line endings, hence the \r.
+          # ssh -n: otherwise ssh reads the rest of the list and only the first line is deployed.
           while IFS=: read -r user folder webroot; do
             user="$(echo "$user" | tr -d '[:space:]')"
             [ -n "$user" ] || continue
             echo "::group::$user → ~/$folder"
-            ssh "$user@$HOST" "mkdir -p '$folder'"
+            ssh -n "$user@$HOST" "mkdir -p '$folder'"
             rsync -az --delete \
               --exclude 'node_modules/' --exclude 'data/' --exclude '.env' --exclude '.git/' \
               --exclude '.bird-feeds/' --exclude '.bird-assets/' --exclude '.DS_Store' \
               ./ "$user@$HOST:$folder/"
-            ssh "$user@$HOST" "set -e; cd '$folder'; npm install --omit=dev --no-audit --no-fund; ${webroot:+cp site/*.* ~/'$webroot'/;} node -e \"import('./src/collector/config.js').then(() => console.log('worker loads'))\""
+            ssh -n "$user@$HOST" "set -e; cd '$folder'; npm install --omit=dev --no-audit --no-fund; ${webroot:+cp site/*.* ~/'$webroot'/;} node -e \"import('./src/collector/config.js').then(() => console.log('worker loads'))\""
             echo "::endgroup::"
-          done <<< "$TARGETS"
+          done <<< "${TARGETS//$'\r'/}"
