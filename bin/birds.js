@@ -14,6 +14,7 @@
  *   birds retry-failed [--force]
  *   birds list-assets [--status ready]
  *   birds rebaseline [--force] [--dry-run]  re-detect every live bird's feet line (no cost)
+ *   birds mend --species a,b [--poses] [--dry-run]  fill see-through patches in old drawings, or in their local poses (no cost)
  *   birds deground [--dry-run] [--species a,b]  take painted ground out from under published birds (no cost)
  *   birds review --species <key> [--approve|--reject|--regenerate|--disable]
  *                [--profile <p>] [--scale <n>] [--baseline <n>]
@@ -38,6 +39,7 @@ import {createDetectionSource} from '../src/detections/index.js';
 import {runSync, refreshOutputs} from '../src/sync.js';
 import {redetectBaselines} from '../src/assets/rebaseline.js';
 import {degroundLibrary} from '../src/assets/deground.js';
+import {mendImage, mendPoses} from '../src/assets/mend.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 loadDotEnv(path.join(__dirname, '..', '.env'));
@@ -467,7 +469,27 @@ const COMMANDS = {
   review: cmdReview,
   rebaseline: cmdRebaseline,
   deground: cmdDeground,
+  mend: cmdMend,
 };
+
+/** Paint white plumage back in where an old cut-out erased it. @param {Record<string, any>} args */
+async function cmdMend(args) {
+  const species = typeof args.species === 'string' ? args.species.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  if (!species.length) throw new Error('mend needs --species a,b: look at the birds first, a few real gaps look like patches');
+  const dryRun = Boolean(args['dry-run']);
+  const {raw, config, logger} = await siteCtx();
+  if (args.poses) {
+    const {loadCollectorConfig} = await import('../src/collector/config.js');
+    const changed = await mendPoses(loadCollectorConfig(config).posesDir, species, {dryRun});
+    process.stdout.write(`${dryRun ? 'would mend' : 'mended'} ${changed.length} poses\n`);
+    return;
+  }
+  const store = createAssetStore({rootDir: config.storageDir, logger});
+  const results = await degroundLibrary({config, store, storage: createStorage(config), logger}, {dryRun, species, edit: mendImage, note: 'patches filled'});
+  const changed = results.filter((r) => !r.skipped);
+  process.stdout.write(`${dryRun ? 'would mend' : 'mended'} ${changed.length} birds: ${changed.map((r) => r.speciesKey).join(', ') || 'none'}\n`);
+  if (changed.length && !dryRun) await refreshOutputs({config: raw, logger});
+}
 
 async function main() {
   const [, , command, ...rest] = process.argv;

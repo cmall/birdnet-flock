@@ -181,6 +181,10 @@ export function createEnsureAsset(deps) {
 
       const processed = await processBirdImage(gen.imageBuffer, {
         relativeScale: record.relativeScale,
+        // Only ever cut a real drawing out by its key colour. If the model ignored the key,
+        // any other way of finding the background can take white plumage with it, so the
+        // drawing is refused and asked for again.
+        backgroundStrategy: gen.provider === 'openai' ? 'chroma-key' : 'auto',
         logger: log,
       });
 

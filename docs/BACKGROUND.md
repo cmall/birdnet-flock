@@ -215,6 +215,16 @@ node bin/birds.js deground                              # fix them and republish
 node bin/birds.js deground --species song-sparrow       # just one (or a,b,c)
 ```
 
+Drawings made by a model that cut out its own background can be see-through where the
+bird is white. New drawings are only accepted on the key colour, so they cannot be. To fix
+an old one, look at it on a coloured background, then:
+
+```bash
+node bin/birds.js mend --species downy-woodpecker           # fill patches the bird encloses (no cost)
+node bin/birds.js mend --species downy-woodpecker --poses   # the same for its poses in data/poses
+node bin/birds.js generate --species "Canada Goose" --force # a patch open to the outside: redraw it
+```
+
 **Republish the site manifest + API without a sync** (e.g. after editing records)
 
 ```bash

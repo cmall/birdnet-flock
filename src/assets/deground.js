@@ -24,7 +24,8 @@ import {feetBaselineOf} from './feet.js';
  * @param {import('./store.js').AssetStore} deps.store
  * @param {import('./storage.js').StorageDriver} deps.storage
  * @param {import('../logger.js').Logger} [deps.logger]
- * @param {{dryRun?: boolean, species?: string[]}} [opts]
+ * @param {{dryRun?: boolean, species?: string[], edit?: (image: Buffer) => Promise<{buffer: Buffer, found: any}>, note?: string}} [opts]
+ *   edit: another touch-up to publish the same way (see mend.js); note: what to call it
  * @returns {Promise<{speciesKey: string, styleKey: string, from?: string, to?: string, baseline?: {from?: number, to?: number}, skipped?: string}[]>}
  */
 export async function degroundLibrary(deps, opts = {}) {
@@ -39,7 +40,7 @@ export async function degroundLibrary(deps, opts = {}) {
     const key = keyFromPublicUrl(config, record.processedImageUrl);
     const buf = key ? await storage.get(key) : null;
     if (!buf) { results.push({...id, skipped: 'no-image'}); continue; }
-    const {buffer: png, found} = await removeGroundFrom(buf);
+    const {buffer: png, found} = await (opts.edit ?? removeGroundFrom)(buf);
     if (!found) { results.push({...id, skipped: 'clean'}); continue; }
 
     const manual = record.baselineSource === 'manual';
@@ -66,9 +67,9 @@ export async function degroundLibrary(deps, opts = {}) {
     record.thumbnailUrl = thumb.url;
     record.baseline = baseline;
     await store.save(record, {allowInvalidTransition: true});
-    await storage.put(keys.metadata, JSON.stringify({...record, groundRemovedFrom: from}, null, 2),
+    await storage.put(keys.metadata, JSON.stringify({...record, touchedUpFrom: from}, null, 2),
       {contentType: 'application/json', immutable: true});
-    logger?.info('ground removed', {speciesKey: record.speciesKey, styleKey: record.styleKey, assetVersion, baseline});
+    logger?.info(opts.note ?? 'ground removed', {speciesKey: record.speciesKey, styleKey: record.styleKey, assetVersion, baseline});
     results.push({...id, from, to: full.url, baseline: {from: oldBaseline, to: baseline}});
   }
   return results;
