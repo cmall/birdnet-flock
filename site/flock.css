@@ -932,7 +932,10 @@ h1:focus { outline: none; }
 .company-bird { display: grid; gap: 0.4rem; font-weight: 700; line-height: 1.2; text-decoration: none; }
 .company-bird:hover span { text-decoration: underline; }
 .company-bird .tile { width: 100%; }
-.sources { margin-top: var(--s-6); }
+.sources { margin-top: var(--s-6); color: var(--ink-soft); font-size: var(--t-small); }
+.sources h2 { margin-top: var(--s-5); font-size: 1.125rem; letter-spacing: 0; }
+.sources ul { list-style: none; margin: var(--s-1) 0 0; padding: 0; max-width: 60ch; display: grid; gap: 0.25rem; }
+.sources .button { color: var(--ink); font-size: var(--t-body); }
 /* About the bird comes first, close under its portrait. */
 .bird-page > .about:first-child .section-title, .bird-page > .about:first-child .photo-figure { margin-top: 0; }
 .bird-page > .about + .facts, .bird-page > .about + .note { margin-top: var(--s-5); }

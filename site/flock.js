@@ -1023,9 +1023,7 @@
         h('div', {class: 'range-notes'},
           h('ul', {class: 'range-key', 'aria-label': 'What the colours mean'},
             h('li', {class: 'key-3'}, 'Often met'), h('li', {class: 'key-2'}, 'Sometimes'), h('li', {class: 'key-1'}, 'Now and then')),
-          h('p', {class: 'credit'}, 'This shows where people are likely to meet the bird, not the path it flies. Worked out with the ',
-            h('a', {href: 'https://github.com/birdnet-team/geomodel', rel: 'noopener'}, 'BirdNET Geomodel'), '. Coastlines from ',
-            h('a', {href: 'https://www.naturalearthdata.com', rel: 'noopener'}, 'Natural Earth'), '.'))));
+          h('p', {class: 'credit'}, 'This shows where people are likely to meet the bird, not the path it flies.'))));
 
     let view = null, week = now, timer = null, flying = null, resting = null, curve = null;
     const travels = M.journey(map.track) >= 7;
@@ -1217,9 +1215,7 @@
               heardToday || kept || reference ? h('div', {class: 'actions'},
                 kept ? hearButton(kept, {label: `Hear it ${dayName(here.clip.date, today).replace(/^on \w+, /, 'on ')}`}) : null,
                 heardToday ? hearButton(heardToday, reference ? {label: 'Hear it in the garden'} : {}) : null,
-                reference ? hearButton({commonName: species.commonName, clip: {audioUrl: reference.audioUrl}}, {label: `Hear a clear ${reference.kind}`, plain: Boolean(heardToday || kept)}) : null) : null,
-              reference ? h('p', {class: 'credit'}, 'Clear recording by ', h('a', {href: reference.pageUrl, rel: 'noopener'}, reference.recordist), ', from xeno-canto (',
-                h('a', {href: reference.licenceUrl, rel: 'noopener license'}, 'licence'), ').') : null),
+                reference ? hearButton({commonName: species.commonName, clip: {audioUrl: reference.audioUrl}}, {label: `Hear a clear ${reference.kind}`, plain: Boolean(heardToday || kept)}) : null) : null),
             pic?.kind === 'photo' ? h('img', {class: 'bird-portrait is-photo', src: pic.url, alt: `${species.commonName}, photograph`})
               : pic ? h('img', {class: 'bird-portrait', src: pic.url, alt: `${species.commonName}, illustration`, width: 512, height: 512}) : null))),
       h('article', {class: 'bird-page wrap'},
@@ -1228,11 +1224,9 @@
               h('div', {class: 'about-words'},
                 h('h2', {class: 'section-title'}, 'About this bird'),
                 h('p', null, wiki.extract),
-                h('p', null, h('a', {class: 'button', href: wiki.url, rel: 'noopener'}, 'Read more on Wikipedia')),
-                h('p', {class: 'credit'}, `${wiki.credit}.`)),
+                h('p', null, h('a', {class: 'button', href: wiki.url, rel: 'noopener'}, 'Read more on Wikipedia'))),
               wiki.photo && pic?.kind !== 'photo' ? h('figure', {class: 'photo-figure'},
-                h('img', {src: wiki.photo.url, alt: `${species.commonName}, photograph`, width: wiki.photo.width, height: wiki.photo.height, loading: 'lazy'}),
-                h('figcaption', null, 'A photograph from Wikipedia')) : null)
+                h('img', {src: wiki.photo.url, alt: `${species.commonName}, photograph`, width: wiki.photo.width, height: wiki.photo.height, loading: 'lazy'})) : null)
           : null,
         here
           ? h('ul', {class: 'facts'},
@@ -1265,11 +1259,20 @@
               h('h2', {class: 'section-title'}, 'Also heard at'),
               h('div', {class: 'actions'}, elsewhere.map((s) => h('a', {class: 'button', href: to(s, `/bird/${slug}`)}, s.label))))
           : null,
-        species.atlas
+        // Every credit in one place, out of the way of the reading.
+        species.atlas || reference || wiki
           ? h('section', {class: 'sources'},
-              species.atlas.ebird ? h('p', null, h('a', {class: 'button', href: `https://ebird.org/species/${encodeURIComponent(species.atlas.ebird)}`, rel: 'noopener'}, 'Maps and photos on eBird')) : null,
-              h('p', {class: 'credit'}, 'Weight and food from EltonTraits 1.0. Names and world status from Wikidata.',
-                species.atlas.population ? ' Changes in numbers from the North American Breeding Bird Survey, counted each year by volunteers. Contains information licensed under the Open Government Licence – Canada.' : null))
+              species.atlas?.ebird ? h('p', null, h('a', {class: 'button', href: `https://ebird.org/species/${encodeURIComponent(species.atlas.ebird)}`, rel: 'noopener'}, 'Maps and photos on eBird')) : null,
+              h('h2', null, 'Where this comes from'),
+              h('ul', null,
+                wiki ? h('li', null, wiki.photo ? 'Description and photograph: ' : 'Description: ', h('a', {href: wiki.url, rel: 'noopener'}, 'Wikipedia'), '. The text is licensed ',
+                  h('a', {href: 'https://creativecommons.org/licenses/by-sa/4.0/', rel: 'noopener license'}, 'CC BY-SA 4.0'), '.') : null,
+                reference ? h('li', null, `Clear ${reference.kind}: recorded by `, h('a', {href: reference.pageUrl, rel: 'noopener'}, reference.recordist), ', from xeno-canto (',
+                  h('a', {href: reference.licenceUrl, rel: 'noopener license'}, 'licence'), ').') : null,
+                range ? h('li', null, 'Map: ', h('a', {href: 'https://github.com/birdnet-team/geomodel', rel: 'noopener'}, 'BirdNET Geomodel'), ', with coastlines from ',
+                  h('a', {href: 'https://www.naturalearthdata.com', rel: 'noopener'}, 'Natural Earth'), '.') : null,
+                species.atlas ? h('li', null, 'Weight and food: EltonTraits 1.0. French name and world status: Wikidata.') : null,
+                species.atlas?.population ? h('li', null, 'Changes in numbers: North American Breeding Bird Survey, counted each year by volunteers. Contains information licensed under the Open Government Licence – Canada.') : null))
           : null),
       footer(house, null),
     ];
