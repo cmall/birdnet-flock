@@ -104,6 +104,8 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
 /* Phones: the houses share one row equally, like a switch. */
 @media (max-width: 39.99rem) {
   .houses { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: var(--s-1); }
+  /* Four or more names don't fit on one row, so they go two by two. */
+  .houses:has(> :nth-child(4)) { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
   .house-tab { padding-inline: 0.25rem; font-size: 1.125rem; min-height: 3.25rem; }
 }
 
@@ -615,11 +617,22 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
 
 .sky-short .day-title { padding-block: var(--s-6) calc(var(--s-7) + 2rem); }
 .sky-short .day-title h1 { max-width: 13ch; }
-.house-cards { display: grid; gap: var(--s-4); margin-block: calc(var(--s-5) * -1) var(--s-7); position: relative; }
-@media (min-width: 52rem) { .house-cards { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); } }
+/* Cards side by side share their rows (subgrid), so every line sits level with its
+   neighbours even when a house has no birds. The space below a card is its own margin,
+   because a row gap here would open up between the lines inside it. */
+.house-cards { display: grid; gap: 0 var(--s-4); margin-block: calc(var(--s-5) * -1) calc(var(--s-7) - var(--s-4)); position: relative; }
+@media (min-width: 40rem) { .house-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 62rem) { .house-cards { grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); } }
+/* Four houses: two by two, or one roomy row where the screen is wide enough. */
+@media (min-width: 62rem) { .house-cards.has-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 80rem) {
+  .house-cards.has-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .house-cards.has-4, .sky-short:has(+ .house-cards.has-4) .day-title { width: min(100% - 2.5rem, 82rem); }
+}
 .house-card {
   --house: var(--c);
-  display: flex; flex-direction: column; overflow: hidden;
+  display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: subgrid; grid-row: span 7; row-gap: 0;
+  margin-bottom: var(--s-4); overflow: hidden;
   background: var(--paper); border-radius: var(--r-l); box-shadow: var(--lift); text-decoration: none;
 }
 /* A strip of the house colour with today's first birds standing along its lower edge. */
@@ -637,14 +650,16 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   position: relative; z-index: 1;
 }
 .house-perch img.faces-left { transform: scaleX(-1); }
-.house-perch.is-empty { min-height: 2.75rem; }
-.house-body { display: flex; flex-direction: column; gap: var(--s-1); align-items: flex-start; padding: var(--s-4); flex: 1; }
-.house-body h2 { color: var(--c); }
-.house-count { font-weight: 700; font-size: var(--t-lead); }
-.house-latest { color: var(--ink-soft); }
-.house-body .button { margin-top: auto; }
-.house-body .house-latest { margin-bottom: var(--s-3); }
-.house-body .first-ever { margin: 0 0 var(--s-3); }
+.house-body { display: grid; grid-template-rows: subgrid; grid-row: span 6; row-gap: 0; padding: var(--s-4); }
+/* --len is the longest house name, so every name is the same size and fits on one line.
+   The heading is the container: on .house-body it would switch the shared rows off. */
+.house-body h2 { grid-row: 1; color: var(--c); container-type: inline-size; }
+.house-body h2 span { font-size: min(1em, 100cqw / (var(--len, 10) * 0.6)); white-space: nowrap; }
+.house-count { grid-row: 2; margin-top: var(--s-1); font-weight: 700; font-size: var(--t-lead); line-height: 1.25; }
+.house-latest { grid-row: 3; margin-top: var(--s-1); color: var(--ink-soft); }
+.house-body .house-weather { grid-row: 4; margin: var(--s-2) 0 0; }
+.house-body .first-ever { grid-row: 5; justify-self: start; margin: var(--s-2) 0 0; }
+.house-body .button { grid-row: 6; align-self: end; justify-self: start; margin-top: var(--s-4); }
 @media (max-width: 39.99rem) { .day-cards { grid-template-columns: 1fr 1fr; } .day-card:nth-child(7) { display: none; } }
 @media (max-width: 39.99rem) { .sky-short { --orb-x: 78%; --orb-y: 0.75rem; } .sky-short .cloud-a { display: none; } }
 

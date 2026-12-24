@@ -771,23 +771,23 @@
         h('div', {class: 'day-title wrap'},
           h('p', {class: 'date'}, new Date().toLocaleDateString('en-CA', {weekday: 'long', month: 'long', day: 'numeric'})),
           h('h1', null, 'Who came to the garden today?'))),
-      h('div', {class: 'house-cards wrap'}, stations.map((s, i) => {
+      h('div', {class: `house-cards wrap has-${stations.length}`, style: `--len:${Math.max(...stations.map((s) => s.label.length))}`}, stations.map((s, i) => {
         const birds = todays[i]?.birds ?? [];
         const here = status.find((x) => x.id === s.id);
         const offline = here?.online === false;
         const w = here?.weather && Date.now() - Date.parse(here.weather.observedAt) < WEATHER_STALE_MS ? here.weather : null;
         const fresh = birds.filter((b) => b.firstEver);
-        const count = birds.length === 0 ? 'No birds heard yet today' : `${word(birds.length)} ${birds.length === 1 ? 'bird' : 'birds'} today`;
+        const count = birds.length === 0 ? 'No birds yet today' : `${word(birds.length)} ${birds.length === 1 ? 'bird' : 'birds'} today`;
         const latest = birds[0] ? `Latest: ${birds[0].commonName}, at ${clock(birds[0].lastHeardLocal)}` : offline ? 'The listener is not answering right now' : 'Listening for the first visitor';
         return h('a', {class: 'house-card', href: to(s), style: `--c:${houseColour(s)}`},
-          h('div', {class: `house-perch${birds.length ? '' : ' is-empty'}`, 'aria-hidden': 'true', style: rowVars(birds.filter(perches).map((b) => art[b.speciesKey]), 4, '')},
+          h('div', {class: 'house-perch', 'aria-hidden': 'true', style: rowVars(birds.filter(perches).map((b) => art[b.speciesKey]), 4, '')},
             birds.filter(perches).slice(0, 4).map((b, n) => {
               const pic = art[b.speciesKey];
               const size = sizeOf(pic).toFixed(3);
               return h('img', {class: n % 3 === 1 ? 'faces-left' : null, src: pic.thumbnailUrl, alt: '', style: `--s:${size};--b:${pic.baseline ?? 0.9}`});
             })),
           h('div', {class: 'house-body'},
-            h('h2', null, s.label),
+            h('h2', null, h('span', null, s.label)),
             h('p', {class: 'house-count'}, count),
             h('p', {class: 'house-latest'}, latest),
             w ? h('p', {class: 'house-weather'}, `${w.summary}, ${w.temperatureC < 0 ? `−${Math.abs(w.temperatureC)}` : w.temperatureC}°C`) : null,
