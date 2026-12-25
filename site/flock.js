@@ -757,6 +757,11 @@
 
   // ---- pages -----------------------------------------------------------------
 
+  // House names are free text the family chooses: "Hillcrest", "Grandma's garden".
+  const possessive = (name) => `${name}${/s$/i.test(name) ? '’' : '’s'}`;
+  /** Letters that must fit on one line of a house card: the whole name, or its longest word once it is long enough to wrap. */
+  const nameLength = (name) => (name.length <= 14 ? name.length : Math.max(12, ...name.split(/\s+/).map((w) => w.length)));
+
   async function housesPage() {
     document.title = 'The flock';
     if (stations.length === 1) return dayPage(stations[0], null);
@@ -771,7 +776,7 @@
         h('div', {class: 'day-title wrap'},
           h('p', {class: 'date'}, new Date().toLocaleDateString('en-CA', {weekday: 'long', month: 'long', day: 'numeric'})),
           h('h1', null, 'Who came to the garden today?'))),
-      h('div', {class: `house-cards wrap has-${stations.length}`, style: `--len:${Math.max(...stations.map((s) => s.label.length))}`}, stations.map((s, i) => {
+      h('div', {class: `house-cards wrap has-${stations.length}`, style: `--len:${Math.max(...stations.map((s) => nameLength(s.label)))}`}, stations.map((s, i) => {
         const birds = todays[i]?.birds ?? [];
         const here = status.find((x) => x.id === s.id);
         const offline = here?.online === false;
@@ -886,7 +891,7 @@
     const md = today.slice(5);
     const year = md >= '12-26' ? Number(today.slice(0, 4)) : md <= '01-14' ? Number(today.slice(0, 4)) - 1 : null;
     if (!year) return null;
-    return h('p', {class: 'year-banner'}, h('a', {class: 'button primary', href: to(house, `/year/${year}`)}, `See ${house.label}'s ${year} in birds`));
+    return h('p', {class: 'year-banner'}, h('a', {class: 'button primary', href: to(house, `/year/${year}`)}, `See ${possessive(house.label)} ${year} in birds`));
   }
 
   async function yearPage(house, year) {
@@ -895,7 +900,7 @@
       feed('stations.json').then((s) => s.stations.find((x) => x.id === house.id)).catch(() => null),
     ]);
     const sky = skyState(house, status, true);
-    document.title = `${house.label}'s ${year} in birds — the flock`;
+    document.title = `${possessive(house.label)} ${year} in birds — the flock`;
     document.body.style.setProperty('--house', houseColour(house));
     const where = h('span', {class: 'where'}, house.label);
     const n = (x) => x.toLocaleString('en-CA');

@@ -8,6 +8,7 @@
  *   birds sync                              run the full 24h sync (cron target)
  *   birds refresh                           republish recent.json + the public API from the last sync (no spend)
  *   birds collect [--rebuild] [--no-wikipedia]  poll every station + write the family feeds (see COLLECTOR.md)
+ *   birds name [<house> "New name"]          change what a house is called on the site (alone: list the names)
  *   birds admin                             run the admin website (see ADMIN.md)
  *   birds seed [--out <file>]              write a mock manifest for local dev
  *   birds generate --species "Name" [--scientific "X"] [--force] [--style key]
@@ -113,6 +114,24 @@ async function cmdCollect(args) {
   if (out.wikiMissing.length) process.stdout.write(`no Wikipedia article for: ${out.wikiMissing.join(', ')} (add to wikipedia-overrides.json)\n`);
   // Every station down is a failed run, so cron mail / monitoring notices.
   if (out.stations.length && out.stations.every((s) => !s.ok)) process.exitCode = 1;
+}
+
+/** Show the houses' names, or change one. @param {Record<string, any>} args */
+async function cmdName(args) {
+  const {loadCollectorConfig, loadStations, renameHouse} = await import('../src/collector/config.js');
+  const {writeJson} = await import('../src/util/json-file.js');
+  const {config, logger} = ctx();
+  const cc = loadCollectorConfig(config);
+  const [id, ...words] = process.argv.slice(3);
+  if (!id) {
+    for (const s of await loadStations(cc)) process.stdout.write(`  ${s.id.padEnd(16)} ${s.label}\n`);
+    return;
+  }
+  const {list, before, after} = renameHouse(JSON.parse(await fs.readFile(cc.stationsFile, 'utf8')), id, words.join(' '));
+  await writeJson(cc.stationsFile, list, {mode: (await fs.stat(cc.stationsFile)).mode & 0o777});
+  const {runCollect} = await import('../src/collector/index.js');
+  await runCollect({config, logger}, {rebuild: true});
+  process.stdout.write(`"${before}" is now called "${after}". Its web addresses have not changed.\n`);
 }
 
 /** @param {Record<string, any>} args */
@@ -460,6 +479,7 @@ const COMMANDS = {
   sync: cmdSync,
   refresh: cmdRefresh,
   collect: cmdCollect,
+  name: cmdName,
   admin: cmdAdmin,
   seed: cmdSeed,
   generate: cmdGenerate,

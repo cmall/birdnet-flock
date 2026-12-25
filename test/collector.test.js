@@ -6,7 +6,7 @@ import path from 'node:path';
 
 import {zonedToUtc, localDate, addDays} from '../src/collector/time.js';
 import {groupVisits, summarizeDay} from '../src/collector/visits.js';
-import {parseStations, loadCollectorConfig} from '../src/collector/config.js';
+import {parseStations, loadCollectorConfig, renameHouse} from '../src/collector/config.js';
 import {mapCursorRow, mapWindowRow, createBirdNetPiAdapter} from '../src/collector/adapters/birdnet-pi.js';
 import {openCollectorDb} from '../src/collector/db.js';
 import {createWikipedia} from '../src/collector/wikipedia.js';
@@ -477,4 +477,16 @@ test('reference recordings: picks a short top-quality song and remembers the ans
   await loadReferenceSongs({...cfg, now: new Date('2027-04-01T00:00:00Z')});
   assert.equal(asked.length, 3, 'a species with nothing found is retried after a few months');
   assert.deepEqual(await loadReferenceSongs({...cfg, apiKey: undefined}), {}, 'no key, no lookups');
+});
+
+test('renaming a house changes only its label', () => {
+  const raw = [{id: 'home', label: 'Home', baseUrl: 'https://a.example', color: '#112233'}, {id: 'parents', label: 'Parents', baseUrl: 'https://b.example'}];
+  const {list, before, after} = renameHouse(raw, 'home', "  Grandma's   garden ");
+  assert.deepEqual([before, after], ['Home', "Grandma's garden"]);
+  assert.deepEqual(list, [{...raw[0], label: "Grandma's garden"}, raw[1]]);
+  assert.equal(raw[0].label, 'Home');
+  assert.throws(() => renameHouse(raw, 'cabin', 'X'), /no house "cabin"/);
+  assert.throws(() => renameHouse(raw, 'home', '   '), /empty/);
+  assert.throws(() => renameHouse(raw, 'home', 'x'.repeat(41)), /too long/);
+  assert.throws(() => renameHouse(raw, 'home', 'parents'), /already called/);
 });

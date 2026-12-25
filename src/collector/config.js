@@ -106,6 +106,28 @@ export function parseStations(raw) {
   return stations;
 }
 
+export const MAX_HOUSE_NAME = 40;
+
+/**
+ * Change what the family calls a house. Only the words on the pages change: its id,
+ * web addresses, colour and history stay as they are.
+ * @param {any[]} raw the parsed stations file; not modified
+ * @param {string} id
+ * @param {string} name
+ * @returns {{list: any[], before: string, after: string}}
+ */
+export function renameHouse(raw, id, name) {
+  const after = String(name).replace(/\s+/g, ' ').trim();
+  if (!after) throw new Error('the new name is empty');
+  if (/\p{C}/u.test(after)) throw new Error('the new name has characters that cannot be shown');
+  if ([...after].length > MAX_HOUSE_NAME) throw new Error(`the new name is too long (${[...after].length} letters; the most is ${MAX_HOUSE_NAME})`);
+  const at = raw.findIndex((s) => s.id === id);
+  if (at < 0) throw new Error(`there is no house "${id}"; the houses are: ${raw.map((s) => s.id).join(', ')}`);
+  if (raw.some((s, i) => i !== at && String(s.label ?? s.id).toLowerCase() === after.toLowerCase())) throw new Error(`another house is already called "${after}"`);
+  const list = raw.map((s, i) => (i === at ? {...s, label: after} : s));
+  return {list, before: String(raw[at].label ?? id), after};
+}
+
 /**
  * @param {import('../config.js').BirdConfig} config
  * @param {NodeJS.ProcessEnv} [env]

@@ -32,6 +32,17 @@ By hand, or behind your own web server:
 4. Schedule the collector, e.g. every 5 minutes (see `deploy/cron.example`):
    `*/5 * * * * cd ~/birdnet-flock && node bin/birds.js collect >> ~/birdnet-flock-collect.log 2>&1`
 
+### Renaming a house
+
+`node bin/birds.js name` lists the houses. To change what one is called:
+
+    node bin/birds.js name hillcrest "Grandma's garden"
+
+The new name (up to 40 letters) shows everywhere on the site straight away. The
+house keeps its `id`, web addresses, colour and history, and nothing changes on
+the Pi. Names read best where they follow "at" or "visited": "birds visited
+Grandma's garden".
+
 ### Birds that move
 
 On today's page the birds on the branch fidget, sleep after dark (night birds such

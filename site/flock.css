@@ -241,9 +241,6 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
   --on-sky: #ffffff; --on-sky-soft: #e6ecf5;
 }
 .wx-rain, .wx-drizzle, .wx-cloudy, .wx-fog, .wx-snow { --on-sky-soft: var(--ink); }
-/* Words stay crisp in front of falling rain and snow. */
-.wx-rain .day-title h1, .wx-thunder .day-title h1, .wx-snow .day-title h1, .wx-drizzle .day-title h1 { text-shadow: 0 0 0.5em var(--text-halo, rgba(200, 212, 226, 0.9)); }
-.wx-thunder, .sky-night { --text-halo: rgba(20, 28, 48, 0.9); }
 /* The sun is a pale disc behind thin cloud and gone behind thick cloud. */
 .wx-cloudy .orb, .wx-fog .orb, .wx-drizzle .orb { opacity: 0.55; box-shadow: 0 0 2rem 0.5rem var(--orb-glow); }
 .wx-rain .orb, .wx-snow .orb, .wx-thunder .orb { opacity: 0; }
@@ -323,7 +320,8 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
 .day-title h1 { max-width: 14ch; line-height: 1.14; }
 .day-title h1 .where {
   /* The house name sits on a white label so it reads on every sky. */
-  display: inline-block; padding: 0 0.22em 0.04em; margin-inline: -0.06em; border-radius: 0.28em;
+  display: inline-block; max-width: 100%; padding: 0.1em 0.38em 0.15em; margin: 0.08em 0 0.06em; border-radius: 0.32em;
+  overflow-wrap: anywhere;
   background: #fff; color: var(--house); transform: rotate(-1.5deg);
 }
 
@@ -651,10 +649,11 @@ a { color: inherit; text-decoration-thickness: 2px; text-underline-offset: 0.18e
 }
 .house-perch img.faces-left { transform: scaleX(-1); }
 .house-body { display: grid; grid-template-rows: subgrid; grid-row: span 6; row-gap: 0; padding: var(--s-4); }
-/* --len is the longest house name, so every name is the same size and fits on one line.
+/* --len is the longest house name, so every name is the same size and fits on one line;
+   names longer than 14 letters wrap instead of shrinking further.
    The heading is the container: on .house-body it would switch the shared rows off. */
 .house-body h2 { grid-row: 1; color: var(--c); container-type: inline-size; }
-.house-body h2 span { font-size: min(1em, 100cqw / (var(--len, 10) * 0.6)); white-space: nowrap; }
+.house-body h2 span { font-size: min(1em, 100cqw / (var(--len, 10) * 0.6)); }
 .house-count { grid-row: 2; margin-top: var(--s-1); font-weight: 700; font-size: var(--t-lead); line-height: 1.25; }
 .house-latest { grid-row: 3; margin-top: var(--s-1); color: var(--ink-soft); }
 .house-body .house-weather { grid-row: 4; margin: var(--s-2) 0 0; }
