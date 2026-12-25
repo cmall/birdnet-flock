@@ -124,6 +124,21 @@
   }
 
   const houseColour = (s) => s.color || HOUSE_COLOURS[stations.indexOf(s) % HOUSE_COLOURS.length];
+
+  // The browser-tab and home-screen icon: a bird to go with the house's colour. Made by
+  // tools/icons/build.js, one file per colour; any other colour gets the shared one.
+  const ICON_COLOURS = [...HOUSE_COLOURS, '#c2571a'];
+  /** Dress the page for a house, or for the shared front page (null): colour, icon and home-screen name. */
+  function dressFor(house) {
+    const colour = house ? houseColour(house).toLowerCase() : null;
+    if (colour) document.body.style.setProperty('--house', colour);
+    const name = colour && ICON_COLOURS.includes(colour) ? colour.slice(1) : 'flock';
+    for (const link of document.querySelectorAll('link[data-icon]')) {
+      const href = `/icon-${name}-${link.dataset.icon}.png`;
+      if (link.getAttribute('href') !== href) link.setAttribute('href', href);
+    }
+    document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', house ? house.label : 'The flock');
+  }
   /**
    * The address of a bird's page: taken from its feed entry, or, for an entry that only
    * carries names, made from the scientific name the same way the collector makes it.
@@ -765,6 +780,7 @@
   async function housesPage() {
     document.title = 'The flock';
     if (stations.length === 1) return dayPage(stations[0], null);
+    dressFor(null);
     const [todays, status] = await Promise.all([
       Promise.all(stations.map((s) => feed(`${s.id}/today.json`).catch(() => null))),
       feed('stations.json').then((s) => s.stations).catch(() => []),
@@ -812,7 +828,7 @@
     const today = status?.today ?? (isToday ? day.date : date);
     const n = day.birds.length;
     document.title = `${house.label} — the flock`;
-    document.body.style.setProperty('--house', houseColour(house));
+    dressFor(house);
 
     // A quiet morning shows the last day that had visitors, under a plain line.
     let shown = day;
@@ -901,7 +917,7 @@
     ]);
     const sky = skyState(house, status, true);
     document.title = `${possessive(house.label)} ${year} in birds — the flock`;
-    document.body.style.setProperty('--house', houseColour(house));
+    dressFor(house);
     const where = h('span', {class: 'where'}, house.label);
     const n = (x) => x.toLocaleString('en-CA');
     const star = (label, bird, words) => bird ? h(slugOf(bird) ? 'a' : 'div', {class: 'year-star', href: slugOf(bird) ? to(house, `/bird/${slugOf(bird)}`) : null},
@@ -953,7 +969,7 @@
     const today = list.today || status?.today;
     const sky = skyState(house, status, true);
     document.title = `Every bird at ${house.label} — the flock`;
-    document.body.style.setProperty('--house', houseColour(house));
+    dressFor(house);
 
     const orders = {
       often: {label: 'Most often', sort: (a, b) => b.daysHeard - a.daysHeard || b.detections - a.detections},
@@ -1187,7 +1203,7 @@
     const pic = art[species.speciesKey];
     const heardToday = todayFeed?.birds?.find((b) => b.speciesKey === species.speciesKey);
     document.title = `${species.commonName} — the flock`;
-    document.body.style.setProperty('--house', houseColour(house));
+    dressFor(house);
     const elsewhere = stations.filter((s) => s.id !== house.id && species.houses?.[s.id]);
     const monthDay = (iso) => new Date(iso).toLocaleDateString('en-CA', {timeZone: house.timezone, month: 'long', day: 'numeric', year: 'numeric'});
 

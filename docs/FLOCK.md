@@ -43,6 +43,14 @@ house keeps its `id`, web addresses, colour and history, and nothing changes on
 the Pi. Names read best where they follow "at" or "visited": "birds visited
 Grandma's garden".
 
+### Icons
+
+Each house has its own icon for browser tabs and phone home screens: a bird whose
+colours go with the house's, and a Western Tanager for the shared front page. For a
+colour outside the built-in ones, run
+`node tools/icons/build.js "#7a4fb5" path/to/bird.webp` and add the colour to
+`ICON_COLOURS` in `site/flock.js`; until then that house uses the shared icon.
+
 ### Birds that move
 
 On today's page the birds on the branch fidget, sleep after dark (night birds such
